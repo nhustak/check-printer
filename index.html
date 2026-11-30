@@ -52,6 +52,12 @@
   .test-on .testlbl { display:block; }
   .testlbl { display:none; position:absolute; font:6pt Arial, sans-serif; color:#e11d48; white-space:nowrap; }
   .fld.selected { outline:1px dashed #2563eb; outline-offset:1px; }
+  .appbar { display:flex; align-items:baseline; gap:10px; padding:10px 16px 0; }
+  .appbar h1 { font-size:18px; margin:0; }
+  .appbar .ver { font-size:12px; color:#fff; background:#2563eb; border-radius:999px; padding:2px 9px; font-weight:600; font-family:ui-monospace,Consolas,monospace; }
+  .warn { display:none; font-size:12px; color:#7f1d1d; background:#fef2f2; border:1px solid #fca5a5; padding:8px 10px; border-radius:6px; margin-top:10px; line-height:1.45; }
+  .warn.on { display:block; }
+  .offin { width:76px; padding:3px; }
 
   @media print {
     body { background:#fff; }
@@ -61,6 +67,8 @@
     .preview-stage { background:none; padding:0; border-radius:0; overflow:visible; }
     .sheet { box-shadow:none; margin:0; }
     .mock { display:none !important; }
+    .appbar, .warn { display:none !important; }
+    .check { overflow:visible; }
     .test-on.mock-in-test .mock { display:block !important; background:none; border:none; }
     .fld.selected { outline:none; }
     .test-on .fld { outline: 0.5pt solid #e11d48; }
@@ -69,6 +77,7 @@
 </style>
 </head>
 <body>
+<div class="appbar no-print"><h1>Check Printer</h1><span class="ver" id="appVersion" title="Build version (date-based). If this changes, the page was updated."></span></div>
 <div class="app">
   <div class="panel inputs">
     <h2>Write a check</h2>
@@ -94,8 +103,10 @@
       <b>Printing tips</b><br>
       • In the print dialog set <b>Scale 100% / Actual size</b> (not “Fit to page”), <b>Margins: None</b>, and turn <b>Headers and footers off</b>.<br>
       • Choose the printer's <b>check / envelope (manual) feed</b> and a <b>custom paper size matching the check</b> (currently <span id="sizeNote">8.5 × 3</span> in).<br>
-      • Calibrate first: click <b>Test print</b> on plain paper cut to check size (or Letter mode), hold it over a real check against a window, then nudge fields below.
+      • Calibrate first: click <b>Test print</b> on plain paper cut to check size (or Letter mode), hold it over a real check against a window, then nudge fields below.<br>
+      • If everything prints shifted the same direction, fix it with the <b>whole-check offset</b> (type the inches in Setup) instead of moving each field.
     </div>
+    <div class="warn" id="clipWarn"></div>
   </div>
 
   <div class="preview-wrap">
@@ -148,8 +159,11 @@
       <div class="row">
         <b style="font-size:13px">Whole check offset:</b>
         <span class="nudge" data-field="__global"></span>
-        <span class="small" id="globalVals"></span>
-        <label class="small" style="margin-left:14px"><input type="checkbox" id="bigStep"> Big step (1/8 in) instead of 1/32 in</label>
+        <label class="small">X (in) <input type="number" class="offin" id="gxIn" step="0.03125"></label>
+        <label class="small">Y (in) <input type="number" class="offin" id="gyIn" step="0.03125"></label>
+        <span class="small" id="globalVals" style="display:none"></span>
+        <span class="small" style="flex-basis:100%">+X moves everything right, +Y moves it down. Use this when the whole print lands off by the same amount.</span>
+        <label class="small"><input type="checkbox" id="bigStep"> Big step (1/8 in) instead of 1/32 in</label>
       </div>
 
       <h3>Fields</h3>
@@ -162,7 +176,7 @@
         <button id="exportBtn" type="button">Export config</button>
         <button id="importBtn" type="button">Import config</button>
         <input type="file" id="importFile" accept=".json,application/json" style="display:none">
-        <span class="small" id="saveMsg">Settings save automatically in this browser.</span>
+        <span class="small" id="saveMsg">Settings, plus the last payee/amount/memo, save automatically in this browser.</span>
       </div>
     </div>
   </div>
@@ -170,6 +184,11 @@
 
 <script>
 'use strict';
+/* ================= Version ================= */
+// Date-based build version: vYYYY.MM.DD.N (bump N for more builds on the same day)
+const APP_VERSION='v2026.11.30.1';
+document.getElementById('appVersion').textContent=APP_VERSION;
+document.title=document.title+' '+APP_VERSION;
 /* ================= Number to words ================= */
 const ONES = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
 const TENS = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
@@ -239,6 +258,9 @@ const FRACTIONS={
   words:  {x:0.135, base:0.55, w:0.66,  pt:10},
   memo:   {x:0.095, base:0.81, w:0.16,  pt:9}
 };
+const CONFIG_VERSION=2;
+// Default whole-check offset (inches). Printer-specific.
+const DEFAULT_GX=0, DEFAULT_GY=0;
 const ABOVE_LINE=0.04; // inches baseline sits above the printed line
 function defaultConfig(W=8.5,H=3.0){
   const fields={};
@@ -248,12 +270,16 @@ function defaultConfig(W=8.5,H=3.0){
     const baseY = f.base*H - (f.baseIsBox ? 0.05 : ABOVE_LINE);
     fields[k]={x:r3(f.x*W), y:r3(baseY), w:r3(f.w*W), pt:f.pt};
   }
-  return {version:1, W, H, mode:'check', dateStyle:'full', fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:0, gy:0, fields};
+  return {version:CONFIG_VERSION, W, H, mode:'check', dateStyle:'full', fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:DEFAULT_GX, gy:DEFAULT_GY, fields};
 }
 function r3(v){return Math.round(v*1000)/1000;}
 let cfg=load();
 function load(){
-  try{ const c=JSON.parse(localStorage.getItem(KEY)); if(c && c.fields) return merge(c);}catch(e){}
+  try{ const c=JSON.parse(localStorage.getItem(KEY)); if(c && c.fields){
+    // v1 -> v2: apply the calibrated default whole-check offset (only when there is one)
+    if((c.version||1)<2){ if(DEFAULT_GX!==0||DEFAULT_GY!==0){ c.gx=DEFAULT_GX; c.gy=DEFAULT_GY; } c.version=CONFIG_VERSION; localStorage.setItem(KEY,JSON.stringify(c)); }
+    return merge(c);
+  }}catch(e){}
   return defaultConfig();
 }
 function merge(c){ const d=defaultConfig(c.W||8.5,c.H||3.0); return Object.assign(d,c,{fields:Object.assign(d.fields,c.fields)}); }
@@ -339,11 +365,40 @@ function render(){
     while(size>6 && s.offsetWidth > e.clientWidth+0.5){ size-=0.5; e.style.fontSize=size+'pt'; }
   }
   $('globalVals').textContent='X '+fmt(cfg.gx)+' in, Y '+fmt(cfg.gy)+' in';
+  if(document.activeElement!==$('gxIn')) $('gxIn').value=cfg.gx;
+  if(document.activeElement!==$('gyIn')) $('gyIn').value=cfg.gy;
+  checkClipping(pw,ph,cx);
   // amount preview
   const a=parseAmount($('amount').value);
   $('amountErr').textContent = $('amount').value.trim()==='' ? '' : (a.error||'');
   $('wordsPreview').textContent = a.cents ? ('$'+centsToNumeric(a.cents)+' — '+centsToWords(a.cents)) : '—';
   buildCfgRows();
+}
+/* Warn when any printed text would fall outside the printable page (it would be cut off) */
+function checkClipping(pw,ph,cx){
+  const sheet=$('sheet'), sr=sheet.getBoundingClientRect(), pxIn=sr.width/pw, out=[];
+  const pageH = cfg.mode==='check' ? ph : 11;
+  document.querySelectorAll('#fields .fld').forEach(e=>{
+    const t=e.querySelector('.t'); if(!t||!t.textContent) return;
+    const r=t.getBoundingClientRect(), fr=e.getBoundingClientRect();
+    const left=(Math.min(r.left,fr.left)-sr.left)/pxIn;
+    const right=((e.classList.contains('words')?fr.right:r.right)-sr.left)/pxIn;
+    const top=(fr.top-sr.top)/pxIn, bottom=(fr.bottom-sr.top)/pxIn;
+    const msgs=[];
+    if(right>pw+0.005) msgs.push('runs '+(right-pw).toFixed(2)+' in past the right edge');
+    if(left<-0.005) msgs.push('starts '+(-left).toFixed(2)+' in past the left edge');
+    if(top<-0.005) msgs.push('starts above the top edge');
+    if(bottom>pageH+0.005) msgs.push('runs below the bottom edge');
+    if(msgs.length) out.push('<b>'+FIELD_META[e.dataset.field].label+'</b> '+msgs.join(', '));
+  });
+  const w=$('clipWarn');
+  if(out.length){
+    w.innerHTML='⚠ Part of the print would be <b>cut off</b> (outside the '+pw+' × '+pageH+' in page): '+out.join('; ')+'.<br>'+
+      'If you added a large whole-check offset to fix a printer shift, the shift usually comes from the printer driver\'s paper size, not the page. '+
+      'In the printer properties set a <b>custom paper size of '+cfg.W+' × '+cfg.H+' in</b> (portrait/landscape matching the feed), then set the whole-check offset back near 0. '+
+      'Anything past the page edge cannot be printed, so a bigger offset will not help.';
+    w.classList.add('on');
+  } else { w.classList.remove('on'); w.innerHTML=''; }
 }
 function fmt(v){ const s=(Math.round(v*1000)/1000).toFixed(3); return (v>0?'+':'')+s; }
 function step(){ return $('bigStep').checked ? 0.125 : 0.03125; }
@@ -390,9 +445,14 @@ function resizeCheck(newW,newH){
 /* ================= Wiring ================= */
 function todayISO(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 $('date').value=todayISO();
+/* Remember last-entered payee/amount/memo between reloads and new builds (date always starts as today) */
+const FORM_KEY='hotnotify.checkPrinter.form.v1';
+try{ const fv=JSON.parse(localStorage.getItem(FORM_KEY)||'{}'); ['payee','amount','memo'].forEach(id=>{ if(typeof fv[id]==='string') $(id).value=fv[id]; }); }catch(e){}
+function saveForm(){ try{ localStorage.setItem(FORM_KEY,JSON.stringify({payee:$('payee').value,amount:$('amount').value,memo:$('memo').value})); }catch(e){} }
+['payee','amount','memo'].forEach(id=>$(id).addEventListener('input',saveForm));
 ['payee','amount','memo','date'].forEach(id=>$(id).addEventListener('input',render));
 $('todayBtn').onclick=()=>{$('date').value=todayISO();render();};
-$('clearBtn').onclick=()=>{['payee','amount','memo'].forEach(id=>$(id).value='');render();};
+$('clearBtn').onclick=()=>{['payee','amount','memo'].forEach(id=>$(id).value='');try{localStorage.removeItem(FORM_KEY);}catch(e){}render();};
 $('cW').onchange=$('cH').onchange=()=>{const w=parseFloat($('cW').value),h=parseFloat($('cH').value); if(w>0&&h>0){resizeCheck(w,h);save();render();}};
 $('mode').onchange=()=>{cfg.mode=$('mode').value;save();render();};
 $('dateStyle').onchange=()=>{cfg.dateStyle=$('dateStyle').value;save();render();};
@@ -401,6 +461,7 @@ $('font').onchange=()=>{cfg.font=$('font').value;save();render();};
 $('bold').onchange=()=>{cfg.bold=$('bold').checked;save();render();};
 $('mockInTest').onchange=()=>{cfg.mockInTest=$('mockInTest').checked;save();};
 $('bigStep').onchange=()=>{};
+['gxIn','gyIn'].forEach(id=>{ $(id).onchange=()=>{ const v=parseFloat($(id).value); if(!isNaN(v)){ if(id==='gxIn') cfg.gx=r3(v); else cfg.gy=r3(v); save(); } $(id).blur(); render(); }; });
 nudgeButtons(document.querySelector('.nudge[data-field="__global"]'),'__global');
 $('printBtn').onclick=()=>{
   const a=parseAmount($('amount').value);
