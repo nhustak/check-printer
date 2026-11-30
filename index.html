@@ -58,6 +58,8 @@
   .warn { display:none; font-size:12px; color:#7f1d1d; background:#fef2f2; border:1px solid #fca5a5; padding:8px 10px; border-radius:6px; margin-top:10px; line-height:1.45; }
   .warn.on { display:block; }
   .offin { width:76px; padding:3px; }
+  details#adv > summary { cursor:pointer; font-size:13px; font-weight:600; color:#4b5563; }
+  details#adv[open] > summary { margin-bottom:8px; }
 
   @media print {
     body { background:#fff; }
@@ -101,17 +103,16 @@
     </div>
     <div class="note">
       <b>Printing tips</b><br>
-      • In the print dialog set <b>Scale 100% / Actual size</b> (not “Fit to page”), <b>Margins: None</b>, and turn <b>Headers and footers off</b>.<br>
-      • Choose the printer's <b>check / envelope (manual) feed</b> and a <b>custom paper size matching the check</b> (currently <span id="sizeNote">8.5 × 3</span> in).<br>
-      • Calibrate first: click <b>Test print</b> on plain paper cut to check size (or Letter mode), hold it over a real check against a window, then nudge fields below.<br>
-      • If everything prints shifted the same direction, fix it with the <b>whole-check offset</b> (type the inches in Setup) instead of moving each field.
+      • Already lined up for this printer: no printer settings to change.<br>
+      • In the print dialog set <b>Scale 100% / Actual size</b> (not “Fit to page”), <b>Margins: None</b>, <b>Headers and footers off</b>, and pick the <b>check feed</b>.<br>
+      • <span class="small">Print page: <span id="sizeNote">10 × 3</span> in.</span>
     </div>
     <div class="warn" id="clipWarn"></div>
   </div>
 
   <div class="preview-wrap">
     <div class="panel preview-head no-print" style="margin-bottom:10px">
-      <span class="small">Preview (light check mock is screen-only and never prints). Click a field to select it, then use arrow keys to nudge (Shift = 1/8 in).</span>
+      <span class="small">Preview (light check mock is screen-only and never prints). Shows where text lands on the check.</span>
     </div>
     <div class="preview-stage">
       <div class="sheet" id="sheet">
@@ -124,13 +125,15 @@
     </div>
 
     <div class="panel cfgpanel no-print" style="margin-top:14px">
+      <details id="adv"><summary>Advanced: alignment &amp; page setup</summary>
       <h3 style="margin-top:0">Setup &amp; alignment</h3>
       <div class="cfg-grid">
         <label>Check width (in) <input type="number" id="cW" step="0.0625" min="3" max="11"></label>
         <label>Check height (in) <input type="number" id="cH" step="0.0625" min="1.5" max="6"></label>
+        <label>Print page width (in) <input type="number" id="pW" step="0.25" min="3" max="14" title="Page width sent to the printer in check mode. Wider than the check so the shifted text is not cut off."></label>
         <label>Print mode
           <select id="mode">
-            <option value="check">Page = check size (check feed)</option>
+            <option value="check">Check feed (page = print page width × check height)</option>
             <option value="letter-left">Letter paper, check top-left</option>
             <option value="letter-center">Letter paper, check top-centered</option>
           </select></label>
@@ -178,6 +181,8 @@
         <input type="file" id="importFile" accept=".json,application/json" style="display:none">
         <span class="small" id="saveMsg">Settings, plus the last payee/amount/memo, save automatically in this browser.</span>
       </div>
+      <div class="small" style="margin-top:8px">Calibrating a different printer? Click <b>Test print</b> on plain paper, hold it over a real check against a window. If everything is shifted the same direction, change the whole-check offset; otherwise nudge single fields.</div>
+      </details>
     </div>
   </div>
 </div>
@@ -186,7 +191,7 @@
 'use strict';
 /* ================= Version ================= */
 // Date-based build version: vYYYY.MM.DD.N (bump N for more builds on the same day)
-const APP_VERSION='v2026.11.30.1';
+const APP_VERSION='v2026.11.30.2';
 document.getElementById('appVersion').textContent=APP_VERSION;
 document.title=document.title+' '+APP_VERSION;
 /* ================= Number to words ================= */
@@ -258,9 +263,10 @@ const FRACTIONS={
   words:  {x:0.135, base:0.55, w:0.66,  pt:10},
   memo:   {x:0.095, base:0.81, w:0.16,  pt:9}
 };
-const CONFIG_VERSION=2;
+const CONFIG_VERSION=3;
 // Default whole-check offset (inches). Printer-specific.
-const DEFAULT_GX=0, DEFAULT_GY=0;
+const DEFAULT_GX=1.44, DEFAULT_GY=0; // Nick's printer prints ~1.44 in too far left; shift right to compensate
+const DEFAULT_PAGE_W=10;              // print page wider than the 8.5 in check so the shifted $ amount (ends ~9.5 in) is not cut off
 const ABOVE_LINE=0.04; // inches baseline sits above the printed line
 function defaultConfig(W=8.5,H=3.0){
   const fields={};
@@ -270,14 +276,15 @@ function defaultConfig(W=8.5,H=3.0){
     const baseY = f.base*H - (f.baseIsBox ? 0.05 : ABOVE_LINE);
     fields[k]={x:r3(f.x*W), y:r3(baseY), w:r3(f.w*W), pt:f.pt};
   }
-  return {version:CONFIG_VERSION, W, H, mode:'check', dateStyle:'full', fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:DEFAULT_GX, gy:DEFAULT_GY, fields};
+  return {version:CONFIG_VERSION, W, H, mode:'check', dateStyle:'full', fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:DEFAULT_GX, gy:DEFAULT_GY, pageW:DEFAULT_PAGE_W, fields};
 }
 function r3(v){return Math.round(v*1000)/1000;}
 let cfg=load();
 function load(){
   try{ const c=JSON.parse(localStorage.getItem(KEY)); if(c && c.fields){
     // v1 -> v2: apply the calibrated default whole-check offset (only when there is one)
-    if((c.version||1)<2){ if(DEFAULT_GX!==0||DEFAULT_GY!==0){ c.gx=DEFAULT_GX; c.gy=DEFAULT_GY; } c.version=CONFIG_VERSION; localStorage.setItem(KEY,JSON.stringify(c)); }
+    // -> v3: force this printer's calibration (offset, page width, check mode); keep field positions
+    if((c.version||1)<3){ c.gx=DEFAULT_GX; c.gy=DEFAULT_GY; c.pageW=DEFAULT_PAGE_W; c.mode='check'; c.version=CONFIG_VERSION; localStorage.setItem(KEY,JSON.stringify(c)); }
     return merge(c);
   }}catch(e){}
   return defaultConfig();
@@ -322,14 +329,15 @@ let selected=null;
 function render(){
   const W=cfg.W,H=cfg.H;
   // page / sheet
-  let pw=W,ph=H,cx=0;
+  let pw=Math.max(W,cfg.pageW||W),ph=H,cx=0;
   if(cfg.mode!=='check'){ pw=8.5; ph=11; cx = cfg.mode==='letter-center' ? (8.5-W)/2 : 0; }
   const sheet=$('sheet'), check=$('check');
-  sheet.style.width=IN(pw); sheet.style.height=IN(cfg.mode==='check'?ph:Math.max(H+0.5,ph)); 
+  sheet.style.width=IN(cfg.mode==='check'?W:pw); sheet.style.height=IN(cfg.mode==='check'?ph:Math.max(H+0.5,ph)); 
   if(cfg.mode!=='check') sheet.style.height=IN(11);
   check.style.left=IN(cx); check.style.top=IN(0); check.style.width=IN(W); check.style.height=IN(H);
-  $('pageStyle').textContent='@page { size: '+pw+'in '+ph+'in; margin: 0; } @media print { html,body{width:'+pw+'in;height:'+ph+'in;margin:0;padding:0;overflow:hidden;} .sheet{width:'+pw+'in !important;height:'+ph+'in !important;} }';
-  $('sizeNote').textContent = cfg.mode==='check' ? (W+' × '+H) : ('Letter 8.5 × 11 (check '+W+' × '+H+' at top)');
+  // The whole-check (printer) offset is applied only when printing, so the screen preview shows where text lands on the check
+  $('pageStyle').textContent='@page { size: '+pw+'in '+ph+'in; margin: 0; } #check{--gx:0in;--gy:0in} @media print { html,body{width:'+pw+'in;height:'+ph+'in;margin:0;padding:0;overflow:hidden;} .sheet{width:'+pw+'in !important;height:'+ph+'in !important;} #check{--gx:'+cfg.gx+'in;--gy:'+cfg.gy+'in} }';
+  $('sizeNote').textContent = cfg.mode==='check' ? (pw+' × '+ph) : ('Letter 8.5 × 11 (check '+W+' × '+H+' at top)');
   // in letter screen preview, only show top part to keep it compact
   if(cfg.mode!=='check'){ sheet.style.height=IN(H+1); }
   buildMock();
@@ -344,12 +352,12 @@ function render(){
     const fs=f.pt;
     e.style.fontFamily=cfg.font; e.style.fontWeight=cfg.bold?'700':'400';
     e.style.fontSize=fs+'pt';
-    e.style.left=IN(f.x+cfg.gx);
+    e.style.left='calc('+IN(f.x)+' + var(--gx))';
     e.style.width=IN(f.w);
     // place so bottom of box ~ baseline (line-height 1; descenders hang ~0.2em below)
     const hIn=fs/72;
     e.style.height=IN(hIn);
-    e.style.top=IN(f.y+cfg.gy-hIn*0.8);
+    e.style.top='calc('+IN(f.y-hIn*0.8)+' + var(--gy))';
     let txt=t[k];
     if(testOn && !txt) txt={date:'11/30/2026',year:'26',payee:'Sample Payee',amount:'1,234.56',words:'One Thousand Two Hundred Thirty-Four and 56/100',memo:'Memo'}[k];
     const s=document.createElement('span'); s.className='t'; s.textContent=txt||''; e.appendChild(s);
@@ -358,7 +366,7 @@ function render(){
     }
     const cr=document.createElement('div'); cr.className='cross'; e.style.overflow= k==='words'?'hidden':'visible'; e.appendChild(cr);
     const tl=document.createElement('div'); tl.className='testlbl'; tl.textContent=FIELD_META[k].label; tl.style.top='-8pt'; tl.style.left='0'; e.appendChild(tl);
-    e.addEventListener('click',()=>{selected=k;render();});
+    e.addEventListener('click',()=>{ if(!$('adv').open) return; selected=k;render();});
     box.appendChild(e);
     // auto-shrink if text overflows width (not for words fill)
     let size=fs;
@@ -376,14 +384,14 @@ function render(){
 }
 /* Warn when any printed text would fall outside the printable page (it would be cut off) */
 function checkClipping(pw,ph,cx){
-  const sheet=$('sheet'), sr=sheet.getBoundingClientRect(), pxIn=sr.width/pw, out=[];
+  const sheet=$('sheet'), sr=sheet.getBoundingClientRect(), pxIn=sr.width/(cfg.mode==='check'?cfg.W:pw), out=[];
   const pageH = cfg.mode==='check' ? ph : 11;
   document.querySelectorAll('#fields .fld').forEach(e=>{
     const t=e.querySelector('.t'); if(!t||!t.textContent) return;
     const r=t.getBoundingClientRect(), fr=e.getBoundingClientRect();
-    const left=(Math.min(r.left,fr.left)-sr.left)/pxIn;
-    const right=((e.classList.contains('words')?fr.right:r.right)-sr.left)/pxIn;
-    const top=(fr.top-sr.top)/pxIn, bottom=(fr.bottom-sr.top)/pxIn;
+    const left=(Math.min(r.left,fr.left)-sr.left)/pxIn+cfg.gx;
+    const right=((e.classList.contains('words')?fr.right:r.right)-sr.left)/pxIn+cfg.gx;
+    const top=(fr.top-sr.top)/pxIn+cfg.gy, bottom=(fr.bottom-sr.top)/pxIn+cfg.gy;
     const msgs=[];
     if(right>pw+0.005) msgs.push('runs '+(right-pw).toFixed(2)+' in past the right edge');
     if(left<-0.005) msgs.push('starts '+(-left).toFixed(2)+' in past the left edge');
@@ -394,9 +402,7 @@ function checkClipping(pw,ph,cx){
   const w=$('clipWarn');
   if(out.length){
     w.innerHTML='⚠ Part of the print would be <b>cut off</b> (outside the '+pw+' × '+pageH+' in page): '+out.join('; ')+'.<br>'+
-      'If you added a large whole-check offset to fix a printer shift, the shift usually comes from the printer driver\'s paper size, not the page. '+
-      'In the printer properties set a <b>custom paper size of '+cfg.W+' × '+cfg.H+' in</b> (portrait/landscape matching the feed), then set the whole-check offset back near 0. '+
-      'Anything past the page edge cannot be printed, so a bigger offset will not help.';
+      'Open <b>Advanced</b> and either widen the print page width or reduce the whole-check offset.';
     w.classList.add('on');
   } else { w.classList.remove('on'); w.innerHTML=''; }
 }
@@ -432,7 +438,7 @@ function buildCfgRows(){
   }
 }
 function syncSetupInputs(){
-  $('cW').value=cfg.W; $('cH').value=cfg.H; $('mode').value=cfg.mode; $('dateStyle').value=cfg.dateStyle;
+  $('cW').value=cfg.W; $('cH').value=cfg.H; $('pW').value=cfg.pageW; $('mode').value=cfg.mode; $('dateStyle').value=cfg.dateStyle;
   $('fillChar').value=cfg.fillChar; $('font').value=cfg.font; $('bold').checked=!!cfg.bold; $('mockInTest').checked=!!cfg.mockInTest;
 }
 function resizeCheck(newW,newH){
@@ -454,6 +460,7 @@ function saveForm(){ try{ localStorage.setItem(FORM_KEY,JSON.stringify({payee:$(
 $('todayBtn').onclick=()=>{$('date').value=todayISO();render();};
 $('clearBtn').onclick=()=>{['payee','amount','memo'].forEach(id=>$(id).value='');try{localStorage.removeItem(FORM_KEY);}catch(e){}render();};
 $('cW').onchange=$('cH').onchange=()=>{const w=parseFloat($('cW').value),h=parseFloat($('cH').value); if(w>0&&h>0){resizeCheck(w,h);save();render();}};
+$('pW').onchange=()=>{const v=parseFloat($('pW').value); if(v>0){cfg.pageW=v;save();} render();};
 $('mode').onchange=()=>{cfg.mode=$('mode').value;save();render();};
 $('dateStyle').onchange=()=>{cfg.dateStyle=$('dateStyle').value;save();render();};
 $('fillChar').onchange=()=>{cfg.fillChar=$('fillChar').value;save();render();};
@@ -489,7 +496,7 @@ $('importFile').onchange=e=>{
   r.readAsText(f); e.target.value='';
 };
 document.addEventListener('keydown',e=>{
-  if(!selected) return; const tag=(document.activeElement||{}).tagName; if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA') return;
+  if(!selected || !$('adv').open) return; const tag=(document.activeElement||{}).tagName; if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA') return;
   const s=e.shiftKey?0.125:0.03125; const m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];
   if(m){ e.preventDefault(); nudge(selected,m[0],m[1]); } else if(e.key==='Escape'){ selected=null; render(); }
 });
