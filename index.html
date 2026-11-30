@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Check Printer</title>
+<style id="pageStyle"></style>
+<style>
+  :root { --ui:#1f2937; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Arial, sans-serif; color:var(--ui); background:#eef1f5; }
+  .app { display:flex; gap:20px; padding:16px; flex-wrap:wrap; align-items:flex-start; }
+  .panel { background:#fff; border-radius:10px; padding:14px 16px; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .inputs { width: 340px; }
+  .inputs label { display:block; font-size:13px; font-weight:600; margin:10px 0 3px; }
+  .inputs input[type=text], .inputs input[type=date], .inputs select { width:100%; padding:7px 8px; font-size:15px; border:1px solid #c5cbd3; border-radius:6px; }
+  .err { color:#b91c1c; font-size:12px; min-height:16px; }
+  .words-preview { font-size:12px; color:#374151; background:#f8fafc; border:1px dashed #cbd5e1; padding:6px; border-radius:6px; margin-top:6px; }
+  button { cursor:pointer; border:1px solid #c5cbd3; background:#f9fafb; border-radius:6px; padding:6px 10px; font-size:13px; }
+  button.primary { background:#2563eb; color:#fff; border-color:#2563eb; font-size:15px; padding:9px 14px; font-weight:600; }
+  button.test { background:#f59e0b; color:#111; border-color:#d97706; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .note { font-size:12px; background:#fffbeb; border:1px solid #fcd34d; padding:8px 10px; border-radius:6px; margin-top:12px; line-height:1.45; }
+  .preview-wrap { flex:1; min-width:600px; }
+  .preview-stage { background:#d1d5db; padding:24px; border-radius:10px; overflow:auto; }
+  h2 { font-size:16px; margin:0 0 6px; }
+  h3 { font-size:14px; margin:14px 0 6px; }
+  table.cfg { border-collapse:collapse; font-size:12px; width:100%; }
+  table.cfg th, table.cfg td { padding:4px 6px; border-bottom:1px solid #e5e7eb; text-align:left; white-space:nowrap; }
+  table.cfg input[type=number] { width:64px; padding:3px; }
+  .nudge button { padding:2px 7px; font-size:12px; }
+  .small { font-size:12px; color:#4b5563; }
+  .cfg-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(170px,1fr)); gap:8px 14px; font-size:13px; }
+  .cfg-grid input[type=number] { width:80px; padding:3px; }
+
+  /* ---------- The check (all units in inches) ---------- */
+  .sheet { position:relative; background:#fff; margin:0 auto; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+  .check { position:absolute; overflow:hidden; }
+  .mock { position:absolute; inset:0; background:#f4f8f3; border:1px solid #9ca3af; font-family: Arial, sans-serif; color:#6b7280; }
+  .mock .ln { position:absolute; border-top:1px solid #6b7280; height:0; }
+  .mock .lbl { position:absolute; font-size:7pt; white-space:nowrap; }
+  .mock .box { position:absolute; border:1px solid #6b7280; background:#fff; }
+  .fld { position:absolute; white-space:nowrap; line-height:1; color:#000; font-family: "Courier New", Courier, monospace; font-weight:600; }
+  .fld .t { display:inline-block; }
+  .fld.words { display:flex; overflow:hidden; }
+  .fld.words .fill { flex:1 1 auto; overflow:hidden; white-space:nowrap; }
+  .fld .cross { display:none; }
+  .test-on .fld { outline: 0.5pt solid #e11d48; }
+  .test-on .fld .cross { display:block; position:absolute; left:-0.1in; bottom:0; width:0.2in; height:0; border-top:0.5pt solid #2563eb; }
+  .test-on .fld .cross::after { content:""; position:absolute; left:0.1in; top:-0.1in; height:0.2in; border-left:0.5pt solid #2563eb; }
+  .test-on .check-outline { display:block; }
+  .check-outline { display:none; position:absolute; inset:0; border:0.5pt dashed #000; pointer-events:none; }
+  .test-on .testlbl { display:block; }
+  .testlbl { display:none; position:absolute; font:6pt Arial, sans-serif; color:#e11d48; white-space:nowrap; }
+  .fld.selected { outline:1px dashed #2563eb; outline-offset:1px; }
+
+  @media print {
+    body { background:#fff; }
+    .no-print, .panel.inputs, .cfgpanel, h2, .note, .preview-head { display:none !important; }
+    .app { padding:0; display:block; }
+    .preview-wrap { min-width:0; }
+    .preview-stage { background:none; padding:0; border-radius:0; overflow:visible; }
+    .sheet { box-shadow:none; margin:0; }
+    .mock { display:none !important; }
+    .test-on.mock-in-test .mock { display:block !important; background:none; border:none; }
+    .fld.selected { outline:none; }
+    .test-on .fld { outline: 0.5pt solid #e11d48; }
+    * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="panel inputs">
+    <h2>Write a check</h2>
+    <label for="payee">Pay to the order of</label>
+    <input type="text" id="payee" autocomplete="off" placeholder="Payee name">
+    <label for="amount">Amount ($)</label>
+    <input type="text" id="amount" inputmode="decimal" autocomplete="off" placeholder="e.g. 1234.56">
+    <div class="err" id="amountErr"></div>
+    <label for="memo">Memo (optional)</label>
+    <input type="text" id="memo" autocomplete="off">
+    <label for="date">Date</label>
+    <input type="date" id="date">
+    <div class="row"><button id="todayBtn" type="button">Today</button></div>
+    <div class="words-preview" id="wordsPreview">—</div>
+    <div class="row">
+      <button class="primary" id="printBtn" type="button">🖨 Print check</button>
+      <button class="test" id="testBtn" type="button">Test print (plain paper)</button>
+    </div>
+    <div class="row">
+      <button id="clearBtn" type="button">Clear payee/amount/memo</button>
+    </div>
+    <div class="note">
+      <b>Printing tips</b><br>
+      • In the print dialog set <b>Scale 100% / Actual size</b> (not “Fit to page”), <b>Margins: None</b>, and turn <b>Headers and footers off</b>.<br>
+      • Choose the printer's <b>check / envelope (manual) feed</b> and a <b>custom paper size matching the check</b> (currently <span id="sizeNote">8.5 × 3</span> in).<br>
+      • Calibrate first: click <b>Test print</b> on plain paper cut to check size (or Letter mode), hold it over a real check against a window, then nudge fields below.
+    </div>
+  </div>
+
+  <div class="preview-wrap">
+    <div class="panel preview-head no-print" style="margin-bottom:10px">
+      <span class="small">Preview (light check mock is screen-only and never prints). Click a field to select it, then use arrow keys to nudge (Shift = 1/8 in).</span>
+    </div>
+    <div class="preview-stage">
+      <div class="sheet" id="sheet">
+        <div class="check" id="check">
+          <div class="mock" id="mock"></div>
+          <div class="check-outline"></div>
+          <div id="fields"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel cfgpanel no-print" style="margin-top:14px">
+      <h3 style="margin-top:0">Setup &amp; alignment</h3>
+      <div class="cfg-grid">
+        <label>Check width (in) <input type="number" id="cW" step="0.0625" min="3" max="11"></label>
+        <label>Check height (in) <input type="number" id="cH" step="0.0625" min="1.5" max="6"></label>
+        <label>Print mode
+          <select id="mode">
+            <option value="check">Page = check size (check feed)</option>
+            <option value="letter-left">Letter paper, check top-left</option>
+            <option value="letter-center">Letter paper, check top-centered</option>
+          </select></label>
+        <label>Date style
+          <select id="dateStyle">
+            <option value="full">MM/DD/YYYY on the line</option>
+            <option value="split">"Nov 30" on line + "26" after the 20</option>
+          </select></label>
+        <label>Line fill
+          <select id="fillChar">
+            <option value="-">Dashes ------</option>
+            <option value="*">Asterisks ******</option>
+            <option value="~">Tildes ~~~~</option>
+            <option value="">None</option>
+          </select></label>
+        <label>Font
+          <select id="font">
+            <option value='"Courier New", Courier, monospace'>Courier New</option>
+            <option value='Arial, Helvetica, sans-serif'>Arial</option>
+            <option value='"Times New Roman", Times, serif'>Times New Roman</option>
+          </select></label>
+        <label><input type="checkbox" id="bold"> Bold text</label>
+        <label><input type="checkbox" id="mockInTest"> Test print includes check lines</label>
+      </div>
+
+      <div class="row">
+        <b style="font-size:13px">Whole check offset:</b>
+        <span class="nudge" data-field="__global"></span>
+        <span class="small" id="globalVals"></span>
+        <label class="small" style="margin-left:14px"><input type="checkbox" id="bigStep"> Big step (1/8 in) instead of 1/32 in</label>
+      </div>
+
+      <h3>Fields</h3>
+      <table class="cfg">
+        <thead><tr><th>Field</th><th>Nudge</th><th>X (in)</th><th>Y baseline (in)</th><th>Width (in)</th><th>Font (pt)</th></tr></thead>
+        <tbody id="cfgRows"></tbody>
+      </table>
+      <div class="row">
+        <button id="resetBtn" type="button">Reset to defaults</button>
+        <button id="exportBtn" type="button">Export config</button>
+        <button id="importBtn" type="button">Import config</button>
+        <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+        <span class="small" id="saveMsg">Settings save automatically in this browser.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ================= Number to words ================= */
+const ONES = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+const TENS = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+function under1000(n){
+  const parts=[];
+  const h=Math.floor(n/100), r=n%100;
+  if(h) parts.push(ONES[h]+' Hundred');
+  if(r){
+    if(r<20) parts.push(ONES[r]);
+    else parts.push(TENS[Math.floor(r/10)] + (r%10 ? '-'+ONES[r%10] : ''));
+  }
+  return parts.join(' ');
+}
+function intToWords(n){
+  if(n===0) return 'Zero';
+  const scales=['','Thousand','Million','Billion'];
+  const out=[]; let i=0;
+  while(n>0){
+    const chunk=n%1000;
+    if(chunk) out.unshift(under1000(chunk)+(scales[i]?' '+scales[i]:''));
+    n=Math.floor(n/1000); i++;
+  }
+  return out.join(' ');
+}
+/* Parse amount string -> integer cents, or {error} */
+function parseAmount(s){
+  s=String(s).trim().replace(/[$,\s]/g,'');
+  if(s==='') return {error:'Enter an amount.'};
+  if(!/^\d*(\.\d{0,2})?$/.test(s) || s==='.' ) {
+    if(/^\d*\.\d{3,}$/.test(s)) return {error:'Max 2 decimal places.'};
+    return {error:'Numbers only, e.g. 1234.56'};
+  }
+  const [d,c='']=s.split('.');
+  const dollars=parseInt(d||'0',10), cents=parseInt((c+'00').slice(0,2),10);
+  const total=dollars*100+cents;
+  if(total<=0) return {error:'Amount must be greater than 0.'};
+  if(dollars>999999999) return {error:'Amount too large.'};
+  return {cents:total};
+}
+function centsToWords(total){
+  const d=Math.floor(total/100), c=total%100;
+  return intToWords(d)+' and '+String(c).padStart(2,'0')+'/100';
+}
+function centsToNumeric(total){
+  const d=Math.floor(total/100), c=total%100;
+  return d.toString().replace(/\B(?=(\d{3})+(?!\d))/g,',')+'.'+String(c).padStart(2,'0');
+}
+window.CheckMath={parseAmount,centsToWords,centsToNumeric,intToWords};
+
+/* ================= Config ================= */
+const KEY='hotnotify.checkPrinter.config.v1';
+const FIELD_META={
+  date:   {label:'Date'},
+  year:   {label:'Year (after "20")'},
+  payee:  {label:'Payee'},
+  amount: {label:'$ Amount (box)'},
+  words:  {label:'Amount in words'},
+  memo:   {label:'Memo'}
+};
+// Defaults are fractions of check width/height (measured from a standard business check)
+const FRACTIONS={
+  // x = left edge fraction, base = fraction of height where the printed line sits, w = width fraction
+  date:   {x:0.645, base:0.27, w:0.105, pt:11},
+  year:   {x:0.785, base:0.27, w:0.04,  pt:11},
+  payee:  {x:0.14,  base:0.46, w:0.63,  pt:12},
+  amount: {x:0.82,  base:0.44, w:0.125, pt:12, baseIsBox:true},
+  words:  {x:0.135, base:0.55, w:0.66,  pt:10},
+  memo:   {x:0.095, base:0.81, w:0.16,  pt:9}
+};
+const ABOVE_LINE=0.04; // inches baseline sits above the printed line
+function defaultConfig(W=8.5,H=3.0){
+  const fields={};
+  for(const k in FRACTIONS){
+    const f=FRACTIONS[k];
+    // amount: sit inside box, ~0.05in above box bottom
+    const baseY = f.base*H - (f.baseIsBox ? 0.05 : ABOVE_LINE);
+    fields[k]={x:r3(f.x*W), y:r3(baseY), w:r3(f.w*W), pt:f.pt};
+  }
+  return {version:1, W, H, mode:'check', dateStyle:'full', fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:0, gy:0, fields};
+}
+function r3(v){return Math.round(v*1000)/1000;}
+let cfg=load();
+function load(){
+  try{ const c=JSON.parse(localStorage.getItem(KEY)); if(c && c.fields) return merge(c);}catch(e){}
+  return defaultConfig();
+}
+function merge(c){ const d=defaultConfig(c.W||8.5,c.H||3.0); return Object.assign(d,c,{fields:Object.assign(d.fields,c.fields)}); }
+function save(){ try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){} }
+
+/* ================= Rendering ================= */
+const $=id=>document.getElementById(id);
+const IN=v=>v+'in';
+function buildMock(){
+  const W=cfg.W,H=cfg.H,m=$('mock'); m.innerHTML='';
+  const ln=(x1,x2,fy)=>{const e=document.createElement('div');e.className='ln';e.style.left=IN(x1*W);e.style.width=IN((x2-x1)*W);e.style.top=IN(fy*H);m.appendChild(e);};
+  const lbl=(t,fx,fy,extra)=>{const e=document.createElement('div');e.className='lbl';e.textContent=t;e.style.left=IN(fx*W);e.style.top=IN(fy*H);if(extra)Object.assign(e.style,extra);m.appendChild(e);};
+  lbl('YOUR COMPANY NAME',0.03,0.06,{fontWeight:'bold',fontSize:'8pt'});
+  lbl('YOUR BANK',0.42,0.06,{fontSize:'7pt'});
+  lbl('0000',0.88,0.10,{fontSize:'9pt',fontWeight:'bold'});
+  lbl('DATE',0.59,0.21); ln(0.64,0.75,0.27); lbl('20',0.765,0.21,{fontSize:'8pt'}); ln(0.78,0.83,0.27);
+  lbl('PAY TO THE',0.03,0.37); lbl('ORDER OF',0.03,0.41); ln(0.13,0.78,0.46);
+  const b=document.createElement('div');b.className='box';b.style.left=IN(0.81*W);b.style.top=IN(0.36*H);b.style.width=IN(0.14*W);b.style.height=IN(0.08*H);m.appendChild(b);
+  lbl('$',0.795,0.37,{fontSize:'9pt'});
+  ln(0.13,0.80,0.55); lbl('DOLLARS',0.82,0.50);
+  lbl('FOR',0.03,0.76); ln(0.09,0.26,0.81);
+  ln(0.60,0.95,0.81); lbl('AUTHORIZED SIGNATURE',0.70,0.82,{fontSize:'5.5pt'});
+  lbl('⑈000000⑈ ⑆000000000⑆ 0000000000⑈',0.18,0.88,{fontSize:'10pt',letterSpacing:'1px'});
+}
+function fieldTexts(){
+  const t={date:'',year:'',payee:$('payee').value.trim(),amount:'',words:'',memo:$('memo').value.trim()};
+  const dv=$('date').value; // yyyy-mm-dd
+  if(dv){
+    const [y,mo,d]=dv.split('-');
+    if(cfg.dateStyle==='split'){
+      const mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(mo,10)-1];
+      t.date=mon+' '+parseInt(d,10); t.year=y.slice(2);
+    } else t.date=mo+'/'+d+'/'+y;
+  }
+  const a=parseAmount($('amount').value);
+  if(a.cents){ t.amount=centsToNumeric(a.cents); t.words=centsToWords(a.cents); }
+  return t;
+}
+let selected=null;
+function render(){
+  const W=cfg.W,H=cfg.H;
+  // page / sheet
+  let pw=W,ph=H,cx=0;
+  if(cfg.mode!=='check'){ pw=8.5; ph=11; cx = cfg.mode==='letter-center' ? (8.5-W)/2 : 0; }
+  const sheet=$('sheet'), check=$('check');
+  sheet.style.width=IN(pw); sheet.style.height=IN(cfg.mode==='check'?ph:Math.max(H+0.5,ph)); 
+  if(cfg.mode!=='check') sheet.style.height=IN(11);
+  check.style.left=IN(cx); check.style.top=IN(0); check.style.width=IN(W); check.style.height=IN(H);
+  $('pageStyle').textContent='@page { size: '+pw+'in '+ph+'in; margin: 0; } @media print { html,body{width:'+pw+'in;height:'+ph+'in;margin:0;padding:0;overflow:hidden;} .sheet{width:'+pw+'in !important;height:'+ph+'in !important;} }';
+  $('sizeNote').textContent = cfg.mode==='check' ? (W+' × '+H) : ('Letter 8.5 × 11 (check '+W+' × '+H+' at top)');
+  // in letter screen preview, only show top part to keep it compact
+  if(cfg.mode!=='check'){ sheet.style.height=IN(H+1); }
+  buildMock();
+  const t=fieldTexts(), box=$('fields'); box.innerHTML='';
+  const testOn=document.body.classList.contains('testing');
+  for(const k in cfg.fields){
+    if(k==='year' && cfg.dateStyle!=='split') continue;
+    const f=cfg.fields[k];
+    const e=document.createElement('div');
+    e.className='fld'+(k==='words'?' words':'')+(selected===k?' selected':'');
+    e.dataset.field=k;
+    const fs=f.pt;
+    e.style.fontFamily=cfg.font; e.style.fontWeight=cfg.bold?'700':'400';
+    e.style.fontSize=fs+'pt';
+    e.style.left=IN(f.x+cfg.gx);
+    e.style.width=IN(f.w);
+    // place so bottom of box ~ baseline (line-height 1; descenders hang ~0.2em below)
+    const hIn=fs/72;
+    e.style.height=IN(hIn);
+    e.style.top=IN(f.y+cfg.gy-hIn*0.8);
+    let txt=t[k];
+    if(testOn && !txt) txt={date:'11/30/2026',year:'26',payee:'Sample Payee',amount:'1,234.56',words:'One Thousand Two Hundred Thirty-Four and 56/100',memo:'Memo'}[k];
+    const s=document.createElement('span'); s.className='t'; s.textContent=txt||''; e.appendChild(s);
+    if(k==='words' && txt && cfg.fillChar){
+      const fill=document.createElement('span'); fill.className='fill'; fill.textContent=' '+cfg.fillChar.repeat(400); e.appendChild(fill);
+    }
+    const cr=document.createElement('div'); cr.className='cross'; e.style.overflow= k==='words'?'hidden':'visible'; e.appendChild(cr);
+    const tl=document.createElement('div'); tl.className='testlbl'; tl.textContent=FIELD_META[k].label; tl.style.top='-8pt'; tl.style.left='0'; e.appendChild(tl);
+    e.addEventListener('click',()=>{selected=k;render();});
+    box.appendChild(e);
+    // auto-shrink if text overflows width (not for words fill)
+    let size=fs;
+    while(size>6 && s.offsetWidth > e.clientWidth+0.5){ size-=0.5; e.style.fontSize=size+'pt'; }
+  }
+  $('globalVals').textContent='X '+fmt(cfg.gx)+' in, Y '+fmt(cfg.gy)+' in';
+  // amount preview
+  const a=parseAmount($('amount').value);
+  $('amountErr').textContent = $('amount').value.trim()==='' ? '' : (a.error||'');
+  $('wordsPreview').textContent = a.cents ? ('$'+centsToNumeric(a.cents)+' — '+centsToWords(a.cents)) : '—';
+  buildCfgRows();
+}
+function fmt(v){ const s=(Math.round(v*1000)/1000).toFixed(3); return (v>0?'+':'')+s; }
+function step(){ return $('bigStep').checked ? 0.125 : 0.03125; }
+function nudge(k,dx,dy){
+  if(k==='__global'){ cfg.gx=r3(cfg.gx+dx); cfg.gy=r3(cfg.gy+dy); }
+  else { const f=cfg.fields[k]; f.x=r3(f.x+dx); f.y=r3(f.y+dy); }
+  save(); render();
+}
+function nudgeButtons(container,k){
+  container.innerHTML='';
+  [['←',-1,0],['→',1,0],['↑',0,-1],['↓',0,1]].forEach(([l,dx,dy])=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=l; b.title='Move '+(dx?'left/right':'up/down');
+    b.onclick=()=>nudge(k,dx*step(),dy*step()); container.appendChild(b);
+  });
+}
+function buildCfgRows(){
+  const tb=$('cfgRows'); if(document.activeElement && tb.contains(document.activeElement)) return; tb.innerHTML='';
+  for(const k in cfg.fields){
+    if(k==='year' && cfg.dateStyle!=='split') continue;
+    const f=cfg.fields[k], tr=document.createElement('tr');
+    if(selected===k) tr.style.background='#eff6ff';
+    const td=(c)=>{const x=document.createElement('td'); if(c) x.appendChild(c); tr.appendChild(x); return x;};
+    td().textContent=FIELD_META[k].label;
+    const n=document.createElement('span'); n.className='nudge'; nudgeButtons(n,k); td(n);
+    [['x',0.03125],['y',0.03125],['w',0.0625],['pt',0.5]].forEach(([p,st])=>{
+      const i=document.createElement('input'); i.type='number'; i.step=st; i.value=f[p];
+      i.onchange=()=>{const v=parseFloat(i.value); if(!isNaN(v)){f[p]=v; save(); i.blur(); render();}};
+      td(i);
+    });
+    tb.appendChild(tr);
+  }
+}
+function syncSetupInputs(){
+  $('cW').value=cfg.W; $('cH').value=cfg.H; $('mode').value=cfg.mode; $('dateStyle').value=cfg.dateStyle;
+  $('fillChar').value=cfg.fillChar; $('font').value=cfg.font; $('bold').checked=!!cfg.bold; $('mockInTest').checked=!!cfg.mockInTest;
+}
+function resizeCheck(newW,newH){
+  // scale positions proportionally so fields follow the check layout
+  const sx=newW/cfg.W, sy=newH/cfg.H;
+  for(const k in cfg.fields){ const f=cfg.fields[k]; f.x=r3(f.x*sx); f.w=r3(f.w*sx); f.y=r3(f.y*sy); }
+  cfg.W=newW; cfg.H=newH;
+}
+
+/* ================= Wiring ================= */
+function todayISO(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+$('date').value=todayISO();
+['payee','amount','memo','date'].forEach(id=>$(id).addEventListener('input',render));
+$('todayBtn').onclick=()=>{$('date').value=todayISO();render();};
+$('clearBtn').onclick=()=>{['payee','amount','memo'].forEach(id=>$(id).value='');render();};
+$('cW').onchange=$('cH').onchange=()=>{const w=parseFloat($('cW').value),h=parseFloat($('cH').value); if(w>0&&h>0){resizeCheck(w,h);save();render();}};
+$('mode').onchange=()=>{cfg.mode=$('mode').value;save();render();};
+$('dateStyle').onchange=()=>{cfg.dateStyle=$('dateStyle').value;save();render();};
+$('fillChar').onchange=()=>{cfg.fillChar=$('fillChar').value;save();render();};
+$('font').onchange=()=>{cfg.font=$('font').value;save();render();};
+$('bold').onchange=()=>{cfg.bold=$('bold').checked;save();render();};
+$('mockInTest').onchange=()=>{cfg.mockInTest=$('mockInTest').checked;save();};
+$('bigStep').onchange=()=>{};
+nudgeButtons(document.querySelector('.nudge[data-field="__global"]'),'__global');
+$('printBtn').onclick=()=>{
+  const a=parseAmount($('amount').value);
+  if(a.error){ $('amountErr').textContent=a.error; $('amount').focus(); return; }
+  if(!$('payee').value.trim()){ if(!confirm('Payee is empty. Print anyway?')) return; }
+  window.print();
+};
+$('testBtn').onclick=()=>{
+  document.body.classList.add('testing'); $('check').classList.add('test-on'); if(cfg.mockInTest) $('check').classList.add('mock-in-test');
+  render();
+  setTimeout(()=>{ window.print(); },50);
+};
+window.addEventListener('afterprint',()=>{
+  if(document.body.classList.contains('testing')){ document.body.classList.remove('testing'); $('check').classList.remove('test-on','mock-in-test'); render(); }
+});
+$('resetBtn').onclick=()=>{ if(confirm('Reset all positions, sizes and settings to defaults?')){ cfg=defaultConfig(); save(); syncSetupInputs(); render(); } };
+$('exportBtn').onclick=()=>{
+  const blob=new Blob([JSON.stringify(cfg,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='check-printer-config.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return; const r=new FileReader();
+  r.onload=()=>{ try{ const c=JSON.parse(r.result); if(!c.fields) throw 0; cfg=merge(c); save(); syncSetupInputs(); render(); $('saveMsg').textContent='Config imported.'; }catch(err){ alert('That file is not a valid check printer config.'); } };
+  r.readAsText(f); e.target.value='';
+};
+document.addEventListener('keydown',e=>{
+  if(!selected) return; const tag=(document.activeElement||{}).tagName; if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA') return;
+  const s=e.shiftKey?0.125:0.03125; const m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];
+  if(m){ e.preventDefault(); nudge(selected,m[0],m[1]); } else if(e.key==='Escape'){ selected=null; render(); }
+});
+syncSetupInputs(); render();
+</script>
+</body>
+</html>
