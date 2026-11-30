@@ -4,11 +4,12 @@ A free, single-file web page for filling out **pre-printed checks** on your own 
 
 **Live:** https://nhustak.github.io/check-printer/
 
-**Current version:** `v2026.11.30.2`. The version is shown in the page header (and browser tab). It is date-based, `vYYYY.MM.DD.N`, where `N` counts builds on the same day, so if the header shows a newer date than you remember, the site has been updated. In the code it lives in the `APP_VERSION` constant.
+**Current version:** `v2026.11.30.3`. The version is shown in the page header (and browser tab). It is date-based, `vYYYY.MM.DD.N`, where `N` counts builds on the same day, so if the header shows a newer date than you remember, the site has been updated. In the code it lives in the `APP_VERSION` constant.
 
 ## What it does
 
 - Fills in today's date automatically (you can change it)
+- Prints the date as two separately positioned fields by default: month/day on the date line (`11/30` or `Nov 30`) and the 2-digit year (`26`) after the pre-printed "20". A single `11/30/2026` field is available under Advanced → Date style
 - You enter the **payee**, **amount**, and an optional **memo**
 - Writes the amount out in words, e.g. `One Thousand Two Hundred Thirty-Four and 56/100`, with a fill line after it
 - Prints only the text, positioned to land on the lines of your check stock
