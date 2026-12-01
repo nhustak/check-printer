@@ -4,12 +4,13 @@ A free, single-file web page for filling out **pre-printed checks** on your own 
 
 **Live:** https://nhustak.github.io/check-printer/
 
-**Current version:** `v2026.11.30.3`. The version is shown in the page header (and browser tab). It is date-based, `vYYYY.MM.DD.N`, where `N` counts builds on the same day, so if the header shows a newer date than you remember, the site has been updated. In the code it lives in the `APP_VERSION` constant.
+**Current version:** `v2026.12.01.2`. The version is shown in the page header (and browser tab). It is date-based, `vYYYY.MM.DD.N`, where `N` counts builds on the same day, so if the header shows a newer date than you remember, the site has been updated. In the code it lives in the `APP_VERSION` constant.
 
 ## What it does
 
 - Fills in today's date automatically (you can change it)
-- Prints the date as two separately positioned fields by default: month/day on the date line (`11/30` or `Nov 30`) and the 2-digit year (`26`) after the pre-printed "20". A single `11/30/2026` field is available under Advanced → Date style
+- Prints the date either with the **year split off** into its own independently positioned field (the default: month/day on the date line, and the year after a pre-printed "20") or as a **single field** holding the whole date. Under **Advanced → Date printing** pick the layout, the month/day format (`11/30` or `Nov 30`), and the year digits (2-digit `26`, for checks with a pre-printed "20", or 4-digit `2026`). In split mode the year gets its own row in the Fields table (nudge / X / Y / width / font); in single mode that row is hidden
+- Saves **named setups** (Advanced → Saved setups) so you can switch between printers or check stocks: save the current settings under a name, then load, update, rename, or delete it later. A setup holds the check size, print page and mode, whole-check offset, every field's position/size, the date options, font, bold, and line fill. It does **not** include the payee, amount, memo, or date, which are per-check. Setups are stored in your browser, and **Export all setups / Import setups** back them up to a JSON file or move them to another browser (imported setups are added next to your existing ones; name clashes get a "(2)" suffix)
 - You enter the **payee**, **amount**, and an optional **memo**
 - Writes the amount out in words, e.g. `One Thousand Two Hundred Thirty-Four and 56/100`, with a fill line after it
 - Prints only the text, positioned to land on the lines of your check stock
