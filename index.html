@@ -67,7 +67,6 @@
   fieldset.setups .srow label { display:block; font-size:13px; flex:1 1 220px; }
   fieldset.setups .srow select, fieldset.setups .srow input[type=text] { width:100%; padding:5px 6px; font-size:13px; }
   #setupStatus, #setupFlash { font-weight:600; }
-  #setupStatus.dirty { color:#b45309; }
   details#adv > summary { cursor:pointer; font-size:13px; font-weight:600; color:#4b5563; }
   details#adv[open] > summary { margin-bottom:8px; }
 
@@ -139,17 +138,15 @@
       <fieldset class="datebox setups" id="setupBox">
         <legend>Saved setups</legend>
         <div class="srow">
-          <label>Saved setup
+          <label>Active setup (pick one to switch to it)
             <select id="setupSel"></select></label>
-          <button id="setupLoad" type="button">Load</button>
-          <button id="setupUpdate" type="button" title="Overwrite the selected setup with the current settings">Update with current</button>
           <button id="setupDelete" type="button">Delete</button>
         </div>
         <div class="srow">
           <label>Name
             <input type="text" id="setupName" maxlength="60" autocomplete="off" placeholder="e.g. Business checks, Home printer"></label>
-          <button id="setupSaveNew" type="button">Save current as new</button>
-          <button id="setupRename" type="button">Rename selected</button>
+          <button id="setupSaveNew" type="button">Save current as new setup</button>
+          <button id="setupRename" type="button">Rename active</button>
         </div>
         <div class="srow">
           <button id="setupExport" type="button">Export all setups</button>
@@ -158,7 +155,7 @@
         </div>
         <div class="small" id="setupStatus"></div>
         <div class="small" id="setupFlash" style="color:#166534"></div>
-        <div class="small">A setup holds the check size, print page and mode, whole-check offset, every field position/size, date layout, font, bold and line fill. It does not include the payee, amount, memo or date. Setups are stored only in this browser.</div>
+        <div class="small">Every change you make (field positions, offset, check size, date layout, font…) is saved into the active setup automatically. A setup holds the check size, print page and mode, whole-check offset, every field position/size/font, date layout, font, bold and line fill. It does not include the payee, amount, memo or date. Setups are stored only in this browser; use Export to back them up.</div>
       </fieldset>
       <h3 style="margin-top:0">Setup &amp; alignment</h3>
       <div class="cfg-grid">
@@ -239,7 +236,7 @@
 'use strict';
 /* ================= Version ================= */
 // Date-based build version: vYYYY.MM.DD.N (bump N for more builds on the same day)
-const APP_VERSION='v2026.12.01.2';
+const APP_VERSION='v2026.12.01.3';
 document.getElementById('appVersion').textContent=APP_VERSION;
 document.title=document.title+' '+APP_VERSION;
 /* ================= Number to words ================= */
@@ -355,7 +352,7 @@ function migrateDate(c){
   if(c.yearDigits===undefined) c.yearDigits = old==='full' ? 4 : 2;
 }
 function merge(c){ if((c.version||1)<CONFIG_VERSION || c.dateStyle) migrateDate(c); const d=defaultConfig(c.W||8.5,c.H||3.0); return Object.assign(d,c,{fields:Object.assign(d.fields,c.fields)}); }
-function save(){ try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){} }
+function save(){ try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){} syncActiveSetup(); }
 
 /* ================= Rendering ================= */
 const $=id=>document.getElementById(id);
@@ -551,52 +548,59 @@ function findSetup(id){ return store.setups.find(x=>x.id===id); }
 function nameTaken(name,exceptId){ const n=name.toLowerCase(); return store.setups.some(x=>x.id!==exceptId && x.name.toLowerCase()===n); }
 function uniqueName(name){ let n=name, i=2; while(nameTaken(n)) n=name+' ('+i++ +')'; return n; }
 function setupMsg(t){ $('setupFlash').textContent=t; }
-function selectedSetup(){ return findSetup($('setupSel').value); }
-function rebuildSetups(selId){
+function activeSetup(){ return findSetup(store.activeId); }
+/* The active setup always mirrors the working config: every save() writes into it, so it cannot go stale. */
+function syncActiveSetup(){
+  const a=activeSetup(); if(!a) return;
+  const c=cloneCfg(cfg); if(stable(c)===stable(a.cfg)) return;
+  a.cfg=c; a.saved=new Date().toISOString(); saveSetups();
+}
+function rebuildSetups(){
   const sel=$('setupSel'); sel.innerHTML='';
-  if(!store.setups.length){ const o=document.createElement('option'); o.value=''; o.textContent='(no saved setups yet)'; sel.appendChild(o); }
-  store.setups.forEach(x=>{ const o=document.createElement('option'); o.value=x.id; o.textContent=x.name+(x.id===store.activeId?'  (active)':''); sel.appendChild(o); });
-  sel.value = selId && findSetup(selId) ? selId : (store.activeId||(store.setups[0]&&store.setups[0].id)||'');
-  ['setupLoad','setupUpdate','setupDelete','setupRename'].forEach(id=>$(id).disabled=!store.setups.length);
+  const ph=document.createElement('option'); ph.value='';
+  ph.textContent = store.setups.length ? '(none: current settings are not in a setup)' : '(no saved setups yet)';
+  if(!store.activeId) sel.appendChild(ph);
+  store.setups.forEach(x=>{ const o=document.createElement('option'); o.value=x.id; o.textContent=x.name; sel.appendChild(o); });
+  sel.value=store.activeId||'';
+  ['setupDelete','setupRename'].forEach(id=>$(id).disabled=!activeSetup());
   updateSetupStatus();
 }
 function updateSetupStatus(){
-  const a=findSetup(store.activeId), el=$('setupStatus'); if(!el) return;
-  if(!a){ el.textContent='Active setup: none (working settings are not saved as a named setup).'; el.classList.remove('dirty'); return; }
-  const dirty=stable(a.cfg)!==stable(cfg);
-  el.textContent='Active setup: '+a.name+(dirty?' (current settings have unsaved changes)':'');
-  el.classList.toggle('dirty',dirty);
+  const a=activeSetup(), el=$('setupStatus'); if(!el) return;
+  el.textContent = a ? 'Active setup: '+a.name+'. Changes save into it automatically.' : 'No active setup. Save the current settings as a setup to keep them, or pick one above.';
 }
 function flash(t){ setupMsg(t); }
+/* Settings that would be lost by switching: not in any setup and not just the defaults */
+function unsavedWorking(){
+  if(activeSetup()) return false;
+  const c=stable(cfg);
+  return c!==stable(defaultConfig()) && !store.setups.some(x=>stable(x.cfg)===c);
+}
+function applySetup(x){
+  if(unsavedWorking() && !confirm('Your current settings are not saved in any setup. Switching to "'+x.name+'" replaces them. Continue? (Cancel, then use "Save current as new setup" to keep them.)')){ rebuildSetups(); return false; }
+  store.activeId=x.id; saveSetups();
+  cfg=merge(cloneCfg(x.cfg)); save(); selected=null; syncSetupInputs(); render(); rebuildSetups();
+  return true;
+}
+$('setupSel').onchange=()=>{ const x=findSetup($('setupSel').value); if(x && applySetup(x)) flash('Loaded setup "'+x.name+'".'); };
 $('setupSaveNew').onclick=()=>{
   const name=$('setupName').value.trim();
   if(!name){ flash('Type a name for the new setup first.'); $('setupName').focus(); return; }
-  if(nameTaken(name)){ flash('A setup named "'+name+'" already exists. Pick another name, or select it and use Update with current.'); return; }
+  if(nameTaken(name)){ flash('A setup named "'+name+'" already exists. Pick another name.'); return; }
   const x={id:newSetupId(), name, saved:new Date().toISOString(), cfg:cloneCfg(cfg)};
-  store.setups.push(x); store.activeId=x.id; saveSetups(); $('setupName').value=''; rebuildSetups(x.id); flash('Saved setup "'+name+'".');
-};
-$('setupLoad').onclick=()=>{
-  const x=selectedSetup(); if(!x) return;
-  const a=findSetup(store.activeId);
-  if(a && stable(a.cfg)!==stable(cfg) && !confirm('Your current settings have unsaved changes to "'+a.name+'". Load "'+x.name+'" and discard them?')) return;
-  cfg=merge(cloneCfg(x.cfg)); store.activeId=x.id; save(); saveSetups(); syncSetupInputs(); render(); rebuildSetups(x.id); flash('Loaded setup "'+x.name+'".');
-};
-$('setupUpdate').onclick=()=>{
-  const x=selectedSetup(); if(!x) return;
-  if(!confirm('Overwrite setup "'+x.name+'" with the current settings?')) return;
-  x.cfg=cloneCfg(cfg); x.saved=new Date().toISOString(); store.activeId=x.id; saveSetups(); rebuildSetups(x.id); flash('Updated setup "'+x.name+'".');
+  store.setups.push(x); store.activeId=x.id; saveSetups(); $('setupName').value=''; rebuildSetups(); flash('Saved setup "'+name+'". Further changes save into it automatically.');
 };
 $('setupRename').onclick=()=>{
-  const x=selectedSetup(); if(!x) return;
+  const x=activeSetup(); if(!x) return;
   const name=$('setupName').value.trim();
   if(!name){ flash('Type the new name in the Name box, then click Rename.'); $('setupName').focus(); return; }
   if(nameTaken(name,x.id)){ flash('A setup named "'+name+'" already exists.'); return; }
-  const old=x.name; x.name=name; saveSetups(); $('setupName').value=''; rebuildSetups(x.id); flash('Renamed "'+old+'" to "'+name+'".');
+  const old=x.name; x.name=name; saveSetups(); $('setupName').value=''; rebuildSetups(); flash('Renamed "'+old+'" to "'+name+'".');
 };
 $('setupDelete').onclick=()=>{
-  const x=selectedSetup(); if(!x) return;
+  const x=activeSetup(); if(!x) return;
   if(!confirm('Delete setup "'+x.name+'"? Your current settings stay as they are.')) return;
-  store.setups=store.setups.filter(y=>y.id!==x.id); if(store.activeId===x.id) store.activeId=null; saveSetups(); rebuildSetups(); flash('Deleted setup "'+x.name+'".');
+  store.setups=store.setups.filter(y=>y.id!==x.id); store.activeId=null; saveSetups(); rebuildSetups(); flash('Deleted setup "'+x.name+'".');
 };
 $('setupExport').onclick=()=>{
   if(!store.setups.length){ flash('Nothing to export: save a setup first.'); return; }
@@ -614,14 +618,22 @@ $('setupImportFile').onchange=e=>{
       if(!list && j.fields) list=[{name:f.name.replace(/\.json$/i,'')||'Imported config',cfg:j}]; // a single exported config also works
       list=(list||[]).filter(x=>x && x.cfg && x.cfg.fields);
       if(!list.length) throw 0;
-      let n=0;
-      list.forEach(x=>{ const c=merge(cloneCfg(x.cfg)); store.setups.push({id:newSetupId(), name:uniqueName(String(x.name||'Imported setup').slice(0,60)), saved:x.saved||new Date().toISOString(), cfg:c}); n++; });
-      saveSetups(); rebuildSetups(store.setups[store.setups.length-n].id); flash('Imported '+n+' setup'+(n===1?'':'s')+'. Select one and click Load to use it.');
+      const added=list.map(x=>({id:newSetupId(), name:uniqueName(String(x.name||'Imported setup').slice(0,60)), saved:x.saved||new Date().toISOString(), cfg:merge(cloneCfg(x.cfg))}));
+      added.forEach(x=>store.setups.push(x)); saveSetups(); rebuildSetups();
+      const n=added.length, msg='Imported '+n+' setup'+(n===1?'':'s');
+      if(applySetup(added[0])) flash(msg+' and loaded "'+added[0].name+'"'+(n>1?'. Pick another from the list to switch.':'.'));
+      else flash(msg+'. Pick one from the list to use it.');
     }catch(err){ alert('That file is not a valid check printer setups file.'); }
   };
   r.readAsText(f); e.target.value='';
 };
+/* Before v2026.12.01.3 the active setup was a snapshot that could fall behind the working config; adopt the newer working settings */
+syncActiveSetup();
 rebuildSetups();
+window.addEventListener('storage',e=>{
+  if(e.key===SETUPS_KEY){ store=loadSetups(); rebuildSetups(); }
+  else if(e.key===KEY){ cfg=load(); syncSetupInputs(); render(); }
+});
 
 /* ================= Wiring ================= */
 function todayISO(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
@@ -661,7 +673,7 @@ $('testBtn').onclick=()=>{
 window.addEventListener('afterprint',()=>{
   if(document.body.classList.contains('testing')){ document.body.classList.remove('testing'); $('check').classList.remove('test-on','mock-in-test'); render(); }
 });
-$('resetBtn').onclick=()=>{ if(confirm('Reset all positions, sizes and settings to defaults?')){ cfg=defaultConfig(); save(); syncSetupInputs(); render(); } };
+$('resetBtn').onclick=()=>{ if(confirm('Reset all positions, sizes and settings to defaults?'+(activeSetup()?' This also resets the active setup "'+activeSetup().name+'".':''))){ cfg=defaultConfig(); save(); syncSetupInputs(); render(); } };
 $('exportBtn').onclick=()=>{
   const blob=new Blob([JSON.stringify(cfg,null,2)],{type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='check-printer-config.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
