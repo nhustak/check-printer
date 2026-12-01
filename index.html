@@ -58,6 +58,10 @@
   .warn { display:none; font-size:12px; color:#7f1d1d; background:#fef2f2; border:1px solid #fca5a5; padding:8px 10px; border-radius:6px; margin-top:10px; line-height:1.45; }
   .warn.on { display:block; }
   .offin { width:76px; padding:3px; }
+  fieldset.datebox { grid-column:1 / -1; border:1px solid #c5cbd3; border-radius:8px; padding:8px 12px 10px; display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px 14px; margin:0; }
+  fieldset.datebox legend { font-size:13px; font-weight:700; padding:0 6px; }
+  fieldset.datebox select { width:100%; }
+  fieldset.datebox .small { grid-column:1 / -1; }
   details#adv > summary { cursor:pointer; font-size:13px; font-weight:600; color:#4b5563; }
   details#adv[open] > summary { margin-bottom:8px; }
 
@@ -137,12 +141,25 @@
             <option value="letter-left">Letter paper, check top-left</option>
             <option value="letter-center">Letter paper, check top-centered</option>
           </select></label>
-        <label>Date style
-          <select id="dateStyle">
-            <option value="split-num">Split: "11/30" on line + "26" after the 20</option>
-            <option value="split">Split: "Nov 30" on line + "26" after the 20</option>
-            <option value="full">One field: 11/30/2026 on the line</option>
-          </select></label>
+        <fieldset class="datebox" id="dateBox">
+          <legend>Date printing</legend>
+          <label>Date layout
+            <select id="dateSplit">
+              <option value="split">Year split off into its own field</option>
+              <option value="single">Single field (whole date)</option>
+            </select></label>
+          <label>Month/day format
+            <select id="dateFormat">
+              <option value="num">Numeric: 11/30</option>
+              <option value="abbr">Short month: Nov 30</option>
+            </select></label>
+          <label>Year digits
+            <select id="yearDigits">
+              <option value="2">2 digits: 26 (pre-printed "20")</option>
+              <option value="4">4 digits: 2026</option>
+            </select></label>
+          <div class="small" id="datePreviewNote"></div>
+        </fieldset>
         <label>Line fill
           <select id="fillChar">
             <option value="-">Dashes ------</option>
@@ -192,7 +209,7 @@
 'use strict';
 /* ================= Version ================= */
 // Date-based build version: vYYYY.MM.DD.N (bump N for more builds on the same day)
-const APP_VERSION='v2026.11.30.3';
+const APP_VERSION='v2026.12.01.1';
 document.getElementById('appVersion').textContent=APP_VERSION;
 document.title=document.title+' '+APP_VERSION;
 /* ================= Number to words ================= */
@@ -247,8 +264,8 @@ window.CheckMath={parseAmount,centsToWords,centsToNumeric,intToWords};
 /* ================= Config ================= */
 const KEY='hotnotify.checkPrinter.config.v1';
 const FIELD_META={
-  date:   {get label(){ return cfg.dateStyle==='full' ? 'Date' : 'Date (month/day)'; }},
-  year:   {label:'Date (year, after "20")'},
+  date:   {get label(){ return cfg.dateSplit==='single' ? 'Date' : 'Date (month/day)'; }},
+  year:   {get label(){ return cfg.yearDigits===4 ? 'Date (year)' : 'Date (year, after "20")'; }},
   payee:  {label:'Payee'},
   amount: {label:'$ Amount (box)'},
   words:  {label:'Amount in words'},
@@ -264,7 +281,7 @@ const FRACTIONS={
   words:  {x:0.135, base:0.55, w:0.66,  pt:10},
   memo:   {x:0.095, base:0.81, w:0.16,  pt:9}
 };
-const CONFIG_VERSION=4;
+const CONFIG_VERSION=5;
 // Default whole-check offset (inches). Printer-specific.
 const DEFAULT_GX=1.44, DEFAULT_GY=0; // Nick's printer prints ~1.44 in too far left; shift right to compensate
 const DEFAULT_PAGE_W=10;              // print page wider than the 8.5 in check so the shifted $ amount (ends ~9.5 in) is not cut off
@@ -277,7 +294,7 @@ function defaultConfig(W=8.5,H=3.0){
     const baseY = f.base*H - (f.baseIsBox ? 0.05 : ABOVE_LINE);
     fields[k]={x:r3(f.x*W), y:r3(baseY), w:r3(f.w*W), pt:f.pt};
   }
-  return {version:CONFIG_VERSION, W, H, mode:'check', dateStyle:'split-num', fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:DEFAULT_GX, gy:DEFAULT_GY, pageW:DEFAULT_PAGE_W, fields};
+  return {version:CONFIG_VERSION, W, H, mode:'check', dateSplit:'split', dateFormat:'num', yearDigits:2, fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:DEFAULT_GX, gy:DEFAULT_GY, pageW:DEFAULT_PAGE_W, fields};
 }
 function r3(v){return Math.round(v*1000)/1000;}
 let cfg=load();
@@ -295,12 +312,19 @@ function load(){
       }
       if(c.dateStyle!=='split') c.dateStyle='split-num';
     }
-    if((c.version||1)<CONFIG_VERSION){ c.version=CONFIG_VERSION; localStorage.setItem(KEY,JSON.stringify(c)); }
+    if((c.version||1)<CONFIG_VERSION){ migrateDate(c); c.version=CONFIG_VERSION; localStorage.setItem(KEY,JSON.stringify(c)); }
     return merge(c);
   }}catch(e){}
   return defaultConfig();
 }
-function merge(c){ const d=defaultConfig(c.W||8.5,c.H||3.0); return Object.assign(d,c,{fields:Object.assign(d.fields,c.fields)}); }
+/* -> v5: the single "dateStyle" choice became three settings (layout, month/day format, year digits). Old setups keep their look. */
+function migrateDate(c){
+  const old=c.dateStyle; delete c.dateStyle;
+  if(c.dateSplit===undefined) c.dateSplit = old==='full' ? 'single' : 'split';
+  if(c.dateFormat===undefined) c.dateFormat = old==='split' ? 'abbr' : 'num';
+  if(c.yearDigits===undefined) c.yearDigits = old==='full' ? 4 : 2;
+}
+function merge(c){ if((c.version||1)<CONFIG_VERSION || c.dateStyle) migrateDate(c); const d=defaultConfig(c.W||8.5,c.H||3.0); return Object.assign(d,c,{fields:Object.assign(d.fields,c.fields)}); }
 function save(){ try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){} }
 
 /* ================= Rendering ================= */
@@ -313,7 +337,9 @@ function buildMock(){
   lbl('YOUR COMPANY NAME',0.03,0.06,{fontWeight:'bold',fontSize:'8pt'});
   lbl('YOUR BANK',0.42,0.06,{fontSize:'7pt'});
   lbl('0000',0.88,0.10,{fontSize:'9pt',fontWeight:'bold'});
-  lbl('DATE',0.59,0.21); ln(0.64,0.75,0.27); lbl('20',0.765,0.21,{fontSize:'8pt'}); ln(0.78,0.83,0.27);
+  lbl('DATE',0.59,0.21);
+  if(cfg.dateSplit==='single') ln(0.64,0.83,0.27);
+  else { ln(0.64,0.75,0.27); lbl('20',0.765,0.21,{fontSize:'8pt'}); ln(0.78,0.83,0.27); }
   lbl('PAY TO THE',0.03,0.37); lbl('ORDER OF',0.03,0.41); ln(0.13,0.78,0.46);
   const b=document.createElement('div');b.className='box';b.style.left=IN(0.81*W);b.style.top=IN(0.36*H);b.style.width=IN(0.14*W);b.style.height=IN(0.08*H);m.appendChild(b);
   lbl('$',0.795,0.37,{fontSize:'9pt'});
@@ -322,16 +348,21 @@ function buildMock(){
   ln(0.60,0.95,0.81); lbl('AUTHORIZED SIGNATURE',0.70,0.82,{fontSize:'5.5pt'});
   lbl('⑈000000⑈ ⑆000000000⑆ 0000000000⑈',0.18,0.88,{fontSize:'10pt',letterSpacing:'1px'});
 }
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function sampleDate(){
+  const f=cfg.dateFormat==='abbr', y=cfg.yearDigits===4?'2026':'26';
+  if(cfg.dateSplit==='single') return {date:f?'Nov 30, '+y:'11/30/'+y, year:''};
+  return {date:f?'Nov 30':'11/30', year:y};
+}
 function fieldTexts(){
   const t={date:'',year:'',payee:$('payee').value.trim(),amount:'',words:'',memo:$('memo').value.trim()};
   const dv=$('date').value; // yyyy-mm-dd
   if(dv){
     const [y,mo,d]=dv.split('-');
-    if(cfg.dateStyle==='split-num'){ t.date=mo+'/'+d; t.year=y.slice(2); }
-    else if(cfg.dateStyle==='split'){
-      const mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(mo,10)-1];
-      t.date=mon+' '+parseInt(d,10); t.year=y.slice(2);
-    } else t.date=mo+'/'+d+'/'+y;
+    const yr = cfg.yearDigits===4 ? y : y.slice(2);
+    const md = cfg.dateFormat==='abbr' ? MONTHS[parseInt(mo,10)-1]+' '+parseInt(d,10) : mo+'/'+d;
+    if(cfg.dateSplit==='single') t.date = cfg.dateFormat==='abbr' ? md+', '+yr : md+'/'+yr;
+    else { t.date=md; t.year=yr; }
   }
   const a=parseAmount($('amount').value);
   if(a.cents){ t.amount=centsToNumeric(a.cents); t.words=centsToWords(a.cents); }
@@ -356,7 +387,7 @@ function render(){
   const t=fieldTexts(), box=$('fields'); box.innerHTML='';
   const testOn=document.body.classList.contains('testing');
   for(const k in cfg.fields){
-    if(k==='year' && cfg.dateStyle==='full') continue;
+    if(k==='year' && cfg.dateSplit==='single') continue;
     const f=cfg.fields[k];
     const e=document.createElement('div');
     e.className='fld'+(k==='words'?' words':'')+(selected===k?' selected':'');
@@ -371,7 +402,7 @@ function render(){
     e.style.height=IN(hIn);
     e.style.top='calc('+IN(f.y-hIn*0.8)+' + var(--gy))';
     let txt=t[k];
-    if(testOn && !txt) txt={date:{full:'11/30/2026','split-num':'11/30',split:'Nov 30'}[cfg.dateStyle]||'11/30',year:'26',payee:'Sample Payee',amount:'1,234.56',words:'One Thousand Two Hundred Thirty-Four and 56/100',memo:'Memo'}[k];
+    if(testOn && !txt) txt={date:sampleDate().date,year:sampleDate().year,payee:'Sample Payee',amount:'1,234.56',words:'One Thousand Two Hundred Thirty-Four and 56/100',memo:'Memo'}[k];
     const s=document.createElement('span'); s.className='t'; s.textContent=txt||''; e.appendChild(s);
     if(k==='words' && txt && cfg.fillChar){
       const fill=document.createElement('span'); fill.className='fill'; fill.textContent=' '+cfg.fillChar.repeat(400); e.appendChild(fill);
@@ -435,7 +466,7 @@ function nudgeButtons(container,k){
 function buildCfgRows(){
   const tb=$('cfgRows'); if(document.activeElement && tb.contains(document.activeElement)) return; tb.innerHTML='';
   for(const k in cfg.fields){
-    if(k==='year' && cfg.dateStyle==='full') continue;
+    if(k==='year' && cfg.dateSplit==='single') continue;
     const f=cfg.fields[k], tr=document.createElement('tr');
     if(selected===k) tr.style.background='#eff6ff';
     const td=(c)=>{const x=document.createElement('td'); if(c) x.appendChild(c); tr.appendChild(x); return x;};
@@ -450,8 +481,15 @@ function buildCfgRows(){
   }
 }
 function syncSetupInputs(){
-  $('cW').value=cfg.W; $('cH').value=cfg.H; $('pW').value=cfg.pageW; $('mode').value=cfg.mode; $('dateStyle').value=cfg.dateStyle;
+  $('cW').value=cfg.W; $('cH').value=cfg.H; $('pW').value=cfg.pageW; $('mode').value=cfg.mode; $('dateSplit').value=cfg.dateSplit; $('dateFormat').value=cfg.dateFormat; $('yearDigits').value=String(cfg.yearDigits); syncDateControls();
   $('fillChar').value=cfg.fillChar; $('font').value=cfg.font; $('bold').checked=!!cfg.bold; $('mockInTest').checked=!!cfg.mockInTest;
+}
+function syncDateControls(){
+  const single=cfg.dateSplit==='single';
+  const s=sampleDate();
+  $('datePreviewNote').textContent = single
+    ? 'Prints the whole date in one field: "'+s.date+'". The separate year field is not used.'
+    : 'Prints "'+s.date+'" in the date field and "'+s.year+'" in its own year field (position it in the Fields table below).';
 }
 function resizeCheck(newW,newH){
   // scale positions proportionally so fields follow the check layout
@@ -474,7 +512,9 @@ $('clearBtn').onclick=()=>{['payee','amount','memo'].forEach(id=>$(id).value='')
 $('cW').onchange=$('cH').onchange=()=>{const w=parseFloat($('cW').value),h=parseFloat($('cH').value); if(w>0&&h>0){resizeCheck(w,h);save();render();}};
 $('pW').onchange=()=>{const v=parseFloat($('pW').value); if(v>0){cfg.pageW=v;save();} render();};
 $('mode').onchange=()=>{cfg.mode=$('mode').value;save();render();};
-$('dateStyle').onchange=()=>{cfg.dateStyle=$('dateStyle').value;save();render();};
+$('dateSplit').onchange=()=>{cfg.dateSplit=$('dateSplit').value;save();syncDateControls();render();};
+$('dateFormat').onchange=()=>{cfg.dateFormat=$('dateFormat').value;save();syncDateControls();render();};
+$('yearDigits').onchange=()=>{cfg.yearDigits=parseInt($('yearDigits').value,10);save();syncDateControls();render();};
 $('fillChar').onchange=()=>{cfg.fillChar=$('fillChar').value;save();render();};
 $('font').onchange=()=>{cfg.font=$('font').value;save();render();};
 $('bold').onchange=()=>{cfg.bold=$('bold').checked;save();render();};
