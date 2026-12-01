@@ -62,6 +62,12 @@
   fieldset.datebox legend { font-size:13px; font-weight:700; padding:0 6px; }
   fieldset.datebox select { width:100%; }
   fieldset.datebox .small { grid-column:1 / -1; }
+  fieldset.setups { display:block; margin-bottom:12px; }
+  fieldset.setups .srow { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; margin-bottom:8px; }
+  fieldset.setups .srow label { display:block; font-size:13px; flex:1 1 220px; }
+  fieldset.setups .srow select, fieldset.setups .srow input[type=text] { width:100%; padding:5px 6px; font-size:13px; }
+  #setupStatus, #setupFlash { font-weight:600; }
+  #setupStatus.dirty { color:#b45309; }
   details#adv > summary { cursor:pointer; font-size:13px; font-weight:600; color:#4b5563; }
   details#adv[open] > summary { margin-bottom:8px; }
 
@@ -130,6 +136,30 @@
 
     <div class="panel cfgpanel no-print" style="margin-top:14px">
       <details id="adv"><summary>Advanced: alignment &amp; page setup</summary>
+      <fieldset class="datebox setups" id="setupBox">
+        <legend>Saved setups</legend>
+        <div class="srow">
+          <label>Saved setup
+            <select id="setupSel"></select></label>
+          <button id="setupLoad" type="button">Load</button>
+          <button id="setupUpdate" type="button" title="Overwrite the selected setup with the current settings">Update with current</button>
+          <button id="setupDelete" type="button">Delete</button>
+        </div>
+        <div class="srow">
+          <label>Name
+            <input type="text" id="setupName" maxlength="60" autocomplete="off" placeholder="e.g. Business checks, Home printer"></label>
+          <button id="setupSaveNew" type="button">Save current as new</button>
+          <button id="setupRename" type="button">Rename selected</button>
+        </div>
+        <div class="srow">
+          <button id="setupExport" type="button">Export all setups</button>
+          <button id="setupImport" type="button">Import setups</button>
+          <input type="file" id="setupImportFile" accept=".json,application/json" style="display:none">
+        </div>
+        <div class="small" id="setupStatus"></div>
+        <div class="small" id="setupFlash" style="color:#166534"></div>
+        <div class="small">A setup holds the check size, print page and mode, whole-check offset, every field position/size, date layout, font, bold and line fill. It does not include the payee, amount, memo or date. Setups are stored only in this browser.</div>
+      </fieldset>
       <h3 style="margin-top:0">Setup &amp; alignment</h3>
       <div class="cfg-grid">
         <label>Check width (in) <input type="number" id="cW" step="0.0625" min="3" max="11"></label>
@@ -209,7 +239,7 @@
 'use strict';
 /* ================= Version ================= */
 // Date-based build version: vYYYY.MM.DD.N (bump N for more builds on the same day)
-const APP_VERSION='v2026.12.01.1';
+const APP_VERSION='v2026.12.01.2';
 document.getElementById('appVersion').textContent=APP_VERSION;
 document.title=document.title+' '+APP_VERSION;
 /* ================= Number to words ================= */
@@ -424,6 +454,7 @@ function render(){
   $('amountErr').textContent = $('amount').value.trim()==='' ? '' : (a.error||'');
   $('wordsPreview').textContent = a.cents ? ('$'+centsToNumeric(a.cents)+' — '+centsToWords(a.cents)) : '—';
   buildCfgRows();
+  updateSetupStatus();
 }
 /* Warn when any printed text would fall outside the printable page (it would be cut off) */
 function checkClipping(pw,ph,cx){
@@ -497,6 +528,100 @@ function resizeCheck(newW,newH){
   for(const k in cfg.fields){ const f=cfg.fields[k]; f.x=r3(f.x*sx); f.w=r3(f.w*sx); f.y=r3(f.y*sy); }
   cfg.W=newW; cfg.H=newH;
 }
+
+/* ================= Saved setups ================= */
+/* A setup is a full copy of the working config (layout, calibration, date options, fonts). Per-check data (payee/amount/memo/date) is not included. */
+const SETUPS_KEY='hotnotify.checkPrinter.setups.v1';
+function loadSetups(){
+  try{
+    const s=JSON.parse(localStorage.getItem(SETUPS_KEY));
+    if(s && Array.isArray(s.setups)){
+      const list=s.setups.filter(x=>x && typeof x.name==='string' && x.cfg && x.cfg.fields);
+      return {setups:list, activeId:list.some(x=>x.id===s.activeId)?s.activeId:null};
+    }
+  }catch(e){}
+  return {setups:[],activeId:null};
+}
+let store=loadSetups();
+function saveSetups(){ try{localStorage.setItem(SETUPS_KEY,JSON.stringify(store));}catch(e){ setupMsg('Could not save: browser storage is unavailable or full.'); } }
+function stable(v){ return JSON.stringify(v,(k,x)=>x && typeof x==='object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o,kk)=>(o[kk]=x[kk],o),{}) : x); }
+function cloneCfg(c){ return JSON.parse(JSON.stringify(c)); }
+function newSetupId(){ return 's'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function findSetup(id){ return store.setups.find(x=>x.id===id); }
+function nameTaken(name,exceptId){ const n=name.toLowerCase(); return store.setups.some(x=>x.id!==exceptId && x.name.toLowerCase()===n); }
+function uniqueName(name){ let n=name, i=2; while(nameTaken(n)) n=name+' ('+i++ +')'; return n; }
+function setupMsg(t){ $('setupFlash').textContent=t; }
+function selectedSetup(){ return findSetup($('setupSel').value); }
+function rebuildSetups(selId){
+  const sel=$('setupSel'); sel.innerHTML='';
+  if(!store.setups.length){ const o=document.createElement('option'); o.value=''; o.textContent='(no saved setups yet)'; sel.appendChild(o); }
+  store.setups.forEach(x=>{ const o=document.createElement('option'); o.value=x.id; o.textContent=x.name+(x.id===store.activeId?'  (active)':''); sel.appendChild(o); });
+  sel.value = selId && findSetup(selId) ? selId : (store.activeId||(store.setups[0]&&store.setups[0].id)||'');
+  ['setupLoad','setupUpdate','setupDelete','setupRename'].forEach(id=>$(id).disabled=!store.setups.length);
+  updateSetupStatus();
+}
+function updateSetupStatus(){
+  const a=findSetup(store.activeId), el=$('setupStatus'); if(!el) return;
+  if(!a){ el.textContent='Active setup: none (working settings are not saved as a named setup).'; el.classList.remove('dirty'); return; }
+  const dirty=stable(a.cfg)!==stable(cfg);
+  el.textContent='Active setup: '+a.name+(dirty?' (current settings have unsaved changes)':'');
+  el.classList.toggle('dirty',dirty);
+}
+function flash(t){ setupMsg(t); }
+$('setupSaveNew').onclick=()=>{
+  const name=$('setupName').value.trim();
+  if(!name){ flash('Type a name for the new setup first.'); $('setupName').focus(); return; }
+  if(nameTaken(name)){ flash('A setup named "'+name+'" already exists. Pick another name, or select it and use Update with current.'); return; }
+  const x={id:newSetupId(), name, saved:new Date().toISOString(), cfg:cloneCfg(cfg)};
+  store.setups.push(x); store.activeId=x.id; saveSetups(); $('setupName').value=''; rebuildSetups(x.id); flash('Saved setup "'+name+'".');
+};
+$('setupLoad').onclick=()=>{
+  const x=selectedSetup(); if(!x) return;
+  const a=findSetup(store.activeId);
+  if(a && stable(a.cfg)!==stable(cfg) && !confirm('Your current settings have unsaved changes to "'+a.name+'". Load "'+x.name+'" and discard them?')) return;
+  cfg=merge(cloneCfg(x.cfg)); store.activeId=x.id; save(); saveSetups(); syncSetupInputs(); render(); rebuildSetups(x.id); flash('Loaded setup "'+x.name+'".');
+};
+$('setupUpdate').onclick=()=>{
+  const x=selectedSetup(); if(!x) return;
+  if(!confirm('Overwrite setup "'+x.name+'" with the current settings?')) return;
+  x.cfg=cloneCfg(cfg); x.saved=new Date().toISOString(); store.activeId=x.id; saveSetups(); rebuildSetups(x.id); flash('Updated setup "'+x.name+'".');
+};
+$('setupRename').onclick=()=>{
+  const x=selectedSetup(); if(!x) return;
+  const name=$('setupName').value.trim();
+  if(!name){ flash('Type the new name in the Name box, then click Rename.'); $('setupName').focus(); return; }
+  if(nameTaken(name,x.id)){ flash('A setup named "'+name+'" already exists.'); return; }
+  const old=x.name; x.name=name; saveSetups(); $('setupName').value=''; rebuildSetups(x.id); flash('Renamed "'+old+'" to "'+name+'".');
+};
+$('setupDelete').onclick=()=>{
+  const x=selectedSetup(); if(!x) return;
+  if(!confirm('Delete setup "'+x.name+'"? Your current settings stay as they are.')) return;
+  store.setups=store.setups.filter(y=>y.id!==x.id); if(store.activeId===x.id) store.activeId=null; saveSetups(); rebuildSetups(); flash('Deleted setup "'+x.name+'".');
+};
+$('setupExport').onclick=()=>{
+  if(!store.setups.length){ flash('Nothing to export: save a setup first.'); return; }
+  const blob=new Blob([JSON.stringify({type:'check-printer-setups',version:1,setups:store.setups},null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='check-printer-setups.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  flash('Exported '+store.setups.length+' setup'+(store.setups.length===1?'':'s')+'.');
+};
+$('setupImport').onclick=()=>$('setupImportFile').click();
+$('setupImportFile').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return; const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const j=JSON.parse(r.result);
+      let list=Array.isArray(j.setups)?j.setups:null;
+      if(!list && j.fields) list=[{name:f.name.replace(/\.json$/i,'')||'Imported config',cfg:j}]; // a single exported config also works
+      list=(list||[]).filter(x=>x && x.cfg && x.cfg.fields);
+      if(!list.length) throw 0;
+      let n=0;
+      list.forEach(x=>{ const c=merge(cloneCfg(x.cfg)); store.setups.push({id:newSetupId(), name:uniqueName(String(x.name||'Imported setup').slice(0,60)), saved:x.saved||new Date().toISOString(), cfg:c}); n++; });
+      saveSetups(); rebuildSetups(store.setups[store.setups.length-n].id); flash('Imported '+n+' setup'+(n===1?'':'s')+'. Select one and click Load to use it.');
+    }catch(err){ alert('That file is not a valid check printer setups file.'); }
+  };
+  r.readAsText(f); e.target.value='';
+};
+rebuildSetups();
 
 /* ================= Wiring ================= */
 function todayISO(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
