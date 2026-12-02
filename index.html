@@ -67,6 +67,32 @@
   .appbar { display:flex; align-items:center; gap:10px; padding:10px 16px 0; }
   .appbar .logo { width:32px; height:32px; border-radius:50%; flex:none; display:block; }
   .appbar h1 { font-size:18px; margin:0; }
+  .setupbadge { display:inline-flex; align-items:stretch; max-width:44vw; border-radius:8px; overflow:hidden; font-size:14px; font-weight:700; line-height:1.2; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+  .setupbadge .lab { background:#115e59; color:#99f6e4; font-size:11px; letter-spacing:.06em; text-transform:uppercase; padding:5px 8px; display:flex; align-items:center; }
+  .setupbadge .nm { background:#0f766e; color:#fff; padding:5px 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .setupbadge.none { box-shadow:none; border:1px dashed #9ca3af; background:transparent; }
+  .setupbadge.none .lab { display:none; }
+  .setupbadge.none .nm { background:transparent; color:#6b7280; font-weight:600; font-size:12px; padding:3px 10px; }
+  #mockPrint { display:none; }
+  .mock .mk { position:absolute; }
+  .mock .lbl.mk { white-space:nowrap; }
+  .mock-edit #fields { pointer-events:none; }
+  .mock-edit .mock .mk { cursor:move; touch-action:none; }
+  .mock-edit .mock .mk:hover { outline:1px dashed #0f766e; outline-offset:2px; }
+  .mock-edit .mock .ln.mk::before { content:''; position:absolute; left:0; right:0; top:-7px; height:14px; }
+  .mock .mk.mk-sel { outline:1.5px solid #0f766e; outline-offset:2px; }
+  .mock .mk .rh { position:absolute; width:10px; height:10px; background:#0f766e; border:1px solid #fff; border-radius:2px; cursor:ew-resize; z-index:3; }
+  .mock .ln.mk .rh { right:-5px; top:-5px; }
+  .mock .box.mk .rh { right:-5px; bottom:-5px; cursor:nwse-resize; }
+  .mockpanel .mkgrid { display:flex; gap:18px; flex-wrap:wrap; align-items:center; margin:8px 0; }
+  .mockpanel .mkgrid .dpad { display:grid; grid-template-columns:repeat(3,36px); grid-template-rows:repeat(3,30px); gap:3px; }
+  .mockpanel .mkgrid .dpad button { padding:0; font-size:16px; line-height:1; background:#fff; }
+  .mockpanel label { font-size:12px; font-weight:600; }
+  .mockpanel input[type=number], .mockpanel select { padding:3px 5px; font-size:13px; border:1px solid #c5cbd3; border-radius:6px; }
+  .mockpanel input.mkin { width:68px; }
+  table.cfg tr.mk-row-sel { background:#ecfdf5; }
+  table.cfg td.mkname { cursor:pointer; }
+  table.cfg td.mkname:hover { text-decoration:underline; }
   .appbar .ver { font-size:12px; color:#fff; background:#2563eb; border-radius:999px; padding:2px 9px; font-weight:600; font-family:ui-monospace,Consolas,monospace; }
   .warn { display:none; font-size:12px; color:#7f1d1d; background:#fef2f2; border:1px solid #fca5a5; padding:8px 10px; border-radius:6px; margin-top:10px; line-height:1.45; }
   .warn.on { display:block; }
@@ -106,9 +132,10 @@
     .preview-stage { background:none; padding:0; border-radius:0; overflow:visible; }
     .sheet { box-shadow:none; margin:0; }
     .mock { display:none !important; }
+    #mock { display:none !important; }
     .appbar, .warn { display:none !important; }
     .check { overflow:visible; }
-    .test-on.mock-in-test .mock { display:block !important; background:none; border:none; }
+    .test-on.mock-in-test #mockPrint { display:block !important; background:none; border:none; }
     .fld.selected { outline:none; }
     .test-on .fld { outline: 0.5pt solid #e11d48; }
     * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
@@ -116,7 +143,7 @@
 </style>
 </head>
 <body>
-<div class="appbar no-print"><img class="logo" id="appLogo" src="icons/icon-192.png" width="32" height="32" alt="" onerror="if(window.FAVICON_FALLBACK){this.onerror=null;this.src=window.FAVICON_FALLBACK}"><h1>Check Printer</h1><span class="ver" id="appVersion" title="Build version (date-based). If this changes, the page was updated."></span></div>
+<div class="appbar no-print"><img class="logo" id="appLogo" src="icons/icon-192.png" width="32" height="32" alt="" onerror="if(window.FAVICON_FALLBACK){this.onerror=null;this.src=window.FAVICON_FALLBACK}"><h1>Check Printer</h1><span class="setupbadge none" id="setupBadge" title="Active saved setup"><span class="lab">Setup</span><span class="nm" id="setupBadgeName">No setup</span></span><span class="ver" id="appVersion" title="Build version (date-based). If this changes, the page was updated."></span></div>
 <div class="app">
   <div class="panel inputs">
     <h2>Write a check</h2>
@@ -185,10 +212,47 @@
       <div class="sheet" id="sheet">
         <div class="check" id="check">
           <div class="mock" id="mock"></div>
+          <div class="mock" id="mockPrint" aria-hidden="true"></div>
           <div class="check-outline"></div>
           <div id="fields"></div>
         </div>
       </div>
+    </div>
+
+
+    <div class="panel mockpanel cfgpanel no-print" style="margin-top:14px">
+      <details id="mockEd"><summary>Adjust check picture (screen only)</summary>
+      <div class="small" style="margin:6px 0">Moves and resizes the grey check picture behind your text so it lines up with your real check. <b>Only the on-screen picture changes</b>: your text positions, print, and test print are not affected (the optional "check lines" on a test print always use the original layout). Saved separately in each saved setup, so one setup per physical check works well.</div>
+      <label><input type="checkbox" id="mockEditMode"> Edit mode: click or drag picture elements in the preview (drag the square handle to resize a line or box). Arrow keys move the selected element. Text fields can't be clicked while this is on.</label>
+      <div class="mkgrid">
+        <div class="dpad" role="group" aria-label="Move whole check picture">
+          <span></span><button type="button" id="mkUp" title="Move whole picture up" aria-label="Move whole picture up">↑</button><span></span>
+          <button type="button" id="mkLeft" title="Move whole picture left" aria-label="Move whole picture left">←</button>
+          <button type="button" id="mkZero" title="Reset whole-picture offset" aria-label="Reset whole picture offset" style="font-size:12px">0</button>
+          <button type="button" id="mkRight" title="Move whole picture right" aria-label="Move whole picture right">→</button>
+          <span></span><button type="button" id="mkDown" title="Move whole picture down" aria-label="Move whole picture down">↓</button><span></span>
+        </div>
+        <div>
+          <b style="font-size:13px">Whole picture offset</b><br>
+          <label>X (in) <input type="number" class="mkin" id="mkX" step="0.015625"></label>
+          <label>Y (in) <input type="number" class="mkin" id="mkY" step="0.015625"></label>
+          <label>Step <select id="mkStep">
+            <option value="0.015625">1/64 in (0.4 mm)</option>
+            <option value="0.03125">1/32 in (0.8 mm)</option>
+            <option value="0.0625">1/16 in (1.6 mm)</option>
+            <option value="0.125">1/8 in (3.2 mm)</option>
+          </select></label>
+        </div>
+      </div>
+      <table class="cfg">
+        <thead><tr><th>Picture element</th><th>Nudge</th><th>X (in)</th><th>Y (in)</th><th>Width (in)</th><th>Height (in)</th><th>Font (pt)</th></tr></thead>
+        <tbody id="mockRows"></tbody>
+      </table>
+      <div class="row">
+        <button id="mockReset" type="button">Reset picture to default layout</button>
+        <span class="small" id="mockMsg">X/Y are the top-left corner of each element (lines: left end and the line's height) on the check, in inches.</span>
+      </div>
+      </details>
     </div>
 
     <div class="panel cfgpanel no-print" style="margin-top:14px">
@@ -294,7 +358,7 @@
 'use strict';
 /* ================= Version ================= */
 // Date-based build version: vYYYY.MM.DD.N (bump N for more builds on the same day)
-const APP_VERSION='v2026.12.02.3';
+const APP_VERSION='v2026.12.02.4';
 // If icons/icon-192.png is missing (e.g. only index.html was saved), the header logo falls back to the inlined favicon
 var FAVICON_FALLBACK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAABmJLR0QA/wD/AP+gvaeTAAACOklEQVRIiWOU9bvBQEvARFPTRy0YtYAqgAWZY6zBZq3PwcrMSJIRpzmuXmC7LfNHzO2bxb+/jEcu/jh34xcWC8y12efXiTCSZjjD6pdXt944ysDA8JT5lb+OeJyUfkYQb3zjm9PXfkIUIILI3oidVNOvfHlVeWsvnPvxz08GBgZGRgZHY3a4IMICNlbSjP/w+0fa1U0//v2BcMXZeKIkdTGNIjOS//3/n3tj+6MfnyBcVkam6VrewqycmCrJtKDv4fH97+7DuQ0qDmb80lhVsmAVZWBg+PP/3/Lnl5//+hIjqSfFzosstfft/UmPTsK5QWKa8VIGuMzBaUH/w+MTH55kYGBY9fzqesMIWQ4+iPjD7x/zbm779/8/hKvFI9qp5oLLEAY8QXTx8ysI48WvL9GX1r75/Y2BgeH739+p1zZ9/A1Ngvys7LO1/DiZWcmxIFRcE86+9/193OX1X//8Lr+159qX11CdjIyT1L3kOfnxmM6AJ4j8xTTuffvQ+/AYhHvp80vXswvhyYaBgSFf3txZWBG/6fh8wMDAUKhgkSJjBOcim24nKF8gZ0nQdAIWMDAw1CnZ+4mpownKcfBN0/RmJi7fIyz49fs/FmlGxgnqHnaC8nARDiaWWdp+AqwceAxFNgphwf6zP/9jsYKBjYl5jrafMZ8UxL5uNVcdHjE8pv/7z7DvzA84lxG52WKozmZrgL24/sv47z7LM4G/vCL/8CWb33//Hzr/48ItRHHNONouGrVg1AIGAKecu/cj4Dj3AAAAAElFTkSuQmCC';
 document.getElementById('appVersion').textContent=APP_VERSION;
@@ -374,6 +438,45 @@ const CONFIG_VERSION=5;
 const DEFAULT_GX=1.44, DEFAULT_GY=0; // Nick's printer prints ~1.44 in too far left; shift right to compensate
 const DEFAULT_PAGE_W=10;              // print page wider than the 8.5 in check so the shifted $ amount (ends ~9.5 in) is not cut off
 const ABOVE_LINE=0.04; // inches baseline sits above the printed line
+/* ---- Screen-only check picture: every element is positioned in inches and saved per setup ---- */
+const MOCK=[
+  {id:'company',     name:'Company name text',            type:'label', text:'YOUR COMPANY NAME', bold:true},
+  {id:'bank',        name:'Bank name text',               type:'label', text:'YOUR BANK'},
+  {id:'checkNo',     name:'Check number text',            type:'label', text:'0000', bold:true},
+  {id:'dateLabel',   name:'DATE label',                   type:'label', text:'DATE'},
+  {id:'dateLine',    name:'Date line',                    type:'line'},
+  {id:'yearPrefix',  name:'"20" label (split year)',      type:'label', text:'20', year:true},
+  {id:'yearLine',    name:'Year line (split year)',       type:'line',  year:true},
+  {id:'payLabel',    name:'PAY TO THE ORDER OF label',    type:'label', text:'PAY TO THE\nORDER OF', multi:true},
+  {id:'payeeLine',   name:'Payee line',                   type:'line'},
+  {id:'amountBox',   name:'$ amount box',                 type:'box'},
+  {id:'dollarsLabel',name:'DOLLARS label',                type:'label', text:'DOLLARS'},
+  {id:'wordsLine',   name:'Amount in words line',         type:'line'},
+  {id:'forLabel',    name:'FOR label',                    type:'label', text:'FOR'},
+  {id:'memoLine',    name:'Memo line',                    type:'line'},
+  {id:'signLine',    name:'Signature line',               type:'line'},
+  {id:'signLabel',   name:'AUTHORIZED SIGNATURE label',   type:'label', text:'AUTHORIZED SIGNATURE'},
+  {id:'micr',        name:'MICR line',                    type:'label', text:'\u2448000000\u2448 \u2446000000000\u2446 0000000000\u2448', micr:true}
+];
+function defaultMock(W=8.5,H=3.0){
+  const L=(fx,fy,pt)=>({x:r3(fx*W),y:r3(fy*H),pt}), N=(fx1,fx2,fy)=>({x:r3(fx1*W),y:r3(fy*H),w:r3((fx2-fx1)*W)});
+  return {dx:0,dy:0,el:{
+    company:L(.03,.06,8), bank:L(.42,.06,7), checkNo:L(.88,.10,9),
+    dateLabel:L(.59,.21,7), dateLine:N(.64,.75,.27), yearPrefix:L(.765,.21,8), yearLine:N(.78,.83,.27),
+    payLabel:L(.03,.37,7), payeeLine:N(.13,.78,.46),
+    amountBox:{x:r3(.81*W),y:r3(.36*H),w:r3(.14*W),h:r3(.08*H)},
+    dollarsLabel:L(.82,.50,7), wordsLine:N(.13,.80,.55),
+    forLabel:L(.03,.76,7), memoLine:N(.09,.26,.81),
+    signLine:N(.60,.95,.81), signLabel:L(.70,.82,5.5),
+    micr:L(.18,.88,10)
+  }};
+}
+function mergeMock(c,W,H){
+  const d=defaultMock(W,H), m=(c&&typeof c==='object')?c:{}, num=(v,f)=>(typeof v==='number'&&isFinite(v))?v:f;
+  const out={dx:num(m.dx,0),dy:num(m.dy,0),el:{}};
+  for(const k in d.el){ const o={}, src=(m.el&&m.el[k])||{}; for(const p in d.el[k]) o[p]=num(src[p],d.el[k][p]); out.el[k]=o; }
+  return out;
+}
 function defaultConfig(W=8.5,H=3.0){
   const fields={};
   for(const k in FRACTIONS){
@@ -382,7 +485,7 @@ function defaultConfig(W=8.5,H=3.0){
     const baseY = f.base*H - (f.baseIsBox ? 0.05 : ABOVE_LINE);
     fields[k]={x:r3(f.x*W), y:r3(baseY), w:r3(f.w*W), pt:f.pt};
   }
-  return {version:CONFIG_VERSION, W, H, mode:'check', dateSplit:'split', dateFormat:'num', yearDigits:2, fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:DEFAULT_GX, gy:DEFAULT_GY, tx:0, ty:0, pageW:DEFAULT_PAGE_W, fields};
+  return {version:CONFIG_VERSION, W, H, mode:'check', dateSplit:'split', dateFormat:'num', yearDigits:2, fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:DEFAULT_GX, gy:DEFAULT_GY, tx:0, ty:0, pageW:DEFAULT_PAGE_W, fields, mock:defaultMock(W,H)};
 }
 function r3(v){return Math.round(v*1000)/1000;}
 function r6(v){return Math.round(v*1e6)/1e6;}
@@ -413,14 +516,14 @@ function migrateDate(c){
   if(c.dateFormat===undefined) c.dateFormat = old==='split' ? 'abbr' : 'num';
   if(c.yearDigits===undefined) c.yearDigits = old==='full' ? 4 : 2;
 }
-function merge(c){ if((c.version||1)<CONFIG_VERSION || c.dateStyle) migrateDate(c); const d=defaultConfig(c.W||8.5,c.H||3.0); return Object.assign(d,c,{fields:Object.assign(d.fields,c.fields)}); }
+function merge(c){ if((c.version||1)<CONFIG_VERSION || c.dateStyle) migrateDate(c); const d=defaultConfig(c.W||8.5,c.H||3.0); return Object.assign(d,c,{fields:Object.assign(d.fields,c.fields),mock:mergeMock(c.mock,c.W||8.5,c.H||3.0)}); }
 function save(){ try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){} syncActiveSetup(); }
 
 /* ================= Rendering ================= */
 const $=id=>document.getElementById(id);
 const IN=v=>v+'in';
-function buildMock(){
-  const W=cfg.W,H=cfg.H,m=$('mock'); m.innerHTML='';
+function buildMockPrint(){
+  const W=cfg.W,H=cfg.H,m=$('mockPrint'); m.innerHTML='';
   const ln=(x1,x2,fy)=>{const e=document.createElement('div');e.className='ln';e.style.left=IN(x1*W);e.style.width=IN((x2-x1)*W);e.style.top=IN(fy*H);m.appendChild(e);};
   const lbl=(t,fx,fy,extra)=>{const e=document.createElement('div');e.className='lbl';e.textContent=t;e.style.left=IN(fx*W);e.style.top=IN(fy*H);if(extra)Object.assign(e.style,extra);m.appendChild(e);};
   lbl('YOUR COMPANY NAME',0.03,0.06,{fontWeight:'bold',fontSize:'8pt'});
@@ -436,6 +539,35 @@ function buildMock(){
   lbl('FOR',0.03,0.76); ln(0.09,0.26,0.81);
   ln(0.60,0.95,0.81); lbl('AUTHORIZED SIGNATURE',0.70,0.82,{fontSize:'5.5pt'});
   lbl('⑈000000⑈ ⑆000000000⑆ 0000000000⑈',0.18,0.88,{fontSize:'10pt',letterSpacing:'1px'});
+}
+let selMock=null, mockEdit=false;
+const PXIN=96;
+function mockPos(id){ const e=cfg.mock.el[id]; return {x:e.x+cfg.mock.dx, y:e.y+cfg.mock.dy}; }
+function mockLineWidth(id){
+  const e=cfg.mock.el[id];
+  if(id==='dateLine' && cfg.dateSplit==='single'){ const y=cfg.mock.el.yearLine; return Math.max(e.w,(y.x+y.w)-e.x); }
+  return e.w;
+}
+function buildMockScreen(){
+  const m=$('mock'); m.innerHTML='';
+  for(const meta of MOCK){
+    if(meta.year && cfg.dateSplit==='single') continue;
+    const e=cfg.mock.el[meta.id], pos=mockPos(meta.id), d=document.createElement('div');
+    d.className=(meta.type==='label'?'lbl':meta.type==='line'?'ln':'box')+' mk'+(selMock===meta.id?' mk-sel':'');
+    d.dataset.mk=meta.id; d.style.left=IN(pos.x); d.style.top=IN(pos.y);
+    if(meta.type==='label'){
+      d.textContent=meta.text; d.style.fontSize=e.pt+'pt';
+      if(meta.bold) d.style.fontWeight='bold';
+      if(meta.micr) d.style.letterSpacing='1px';
+      if(meta.multi){ d.style.whiteSpace='pre'; d.style.lineHeight='0.12in'; }
+    } else if(meta.type==='line'){ d.style.width=IN(mockLineWidth(meta.id)); }
+    else { d.style.width=IN(e.w); d.style.height=IN(e.h);
+      const dl=document.createElement('span'); dl.className='lbl'; dl.textContent='$'; dl.style.cssText='position:absolute;left:-0.14in;top:0.02in;font-size:9pt'; d.appendChild(dl); }
+    if(selMock===meta.id && mockEdit && meta.type!=='label'){ const h=document.createElement('div'); h.className='rh'; d.appendChild(h); }
+    m.appendChild(d);
+  }
+  m.classList.toggle('mock-editing',mockEdit);
+  $('check').classList.toggle('mock-edit',mockEdit);
 }
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function sampleDate(){
@@ -472,7 +604,7 @@ function render(){
   $('sizeNote').textContent = cfg.mode==='check' ? (pw+' × '+ph) : ('Letter 8.5 × 11 (check '+W+' × '+H+' at top)');
   // in letter screen preview, only show top part to keep it compact
   if(cfg.mode!=='check'){ sheet.style.height=IN(H+1); }
-  buildMock();
+  buildMockPrint(); buildMockScreen();
   const t=fieldTexts(), box=$('fields'); box.innerHTML='';
   const testOn=document.body.classList.contains('testing');
   for(const k in cfg.fields){
@@ -515,6 +647,7 @@ function render(){
   $('amountErr').textContent = $('amount').value.trim()==='' ? '' : (a.error||'');
   $('wordsPreview').textContent = a.cents ? ('$'+centsToNumeric(a.cents)+' — '+centsToWords(a.cents)) : '—';
   buildCfgRows();
+  buildMockRows(); syncMockControls();
   updateSetupStatus();
 }
 /* Warn when any printed text would fall outside the printable page (it would be cut off) */
@@ -584,6 +717,40 @@ function buildCfgRows(){
     tb.appendChild(tr);
   }
 }
+function mockStep(){ return parseFloat($('mkStep').value)||0.03125; }
+function nudgeMock(id,dx,dy){
+  if(id==='__all'){ cfg.mock.dx=r6(cfg.mock.dx+dx); cfg.mock.dy=r6(cfg.mock.dy+dy); }
+  else { const e=cfg.mock.el[id]; e.x=r6(e.x+dx); e.y=r6(e.y+dy); }
+  save(); render();
+}
+function syncMockControls(){
+  if(document.activeElement!==$('mkX')) $('mkX').value=cfg.mock.dx;
+  if(document.activeElement!==$('mkY')) $('mkY').value=cfg.mock.dy;
+  $('mockEditMode').checked=mockEdit;
+}
+function buildMockRows(){
+  const tb=$('mockRows'); if(document.activeElement && tb.contains(document.activeElement)) return; tb.innerHTML='';
+  for(const meta of MOCK){
+    if(meta.year && cfg.dateSplit==='single') continue;
+    const e=cfg.mock.el[meta.id], tr=document.createElement('tr'); tr.dataset.mk=meta.id;
+    if(selMock===meta.id) tr.className='mk-row-sel';
+    const td=c=>{ const x=document.createElement('td'); if(c) x.appendChild(c); tr.appendChild(x); return x; };
+    const nm=td(); nm.textContent=meta.name; nm.className='mkname'; nm.title='Select this element in the preview';
+    nm.onclick=()=>{ selMock=(selMock===meta.id?null:meta.id); render(); };
+    const n=document.createElement('span'); n.className='nudge';
+    [['←',-1,0],['→',1,0],['↑',0,-1],['↓',0,1]].forEach(([l,dx,dy])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=l; b.title='Move '+meta.name;
+      b.onclick=()=>{ selMock=meta.id; nudgeMock(meta.id,dx*mockStep(),dy*mockStep()); }; n.appendChild(b); });
+    td(n);
+    [['x',0.015625,0],['y',0.015625,0],['w',0.0625,0.05],['h',0.0625,0.05],['pt',0.5,4]].forEach(([p,st,min])=>{
+      if(e[p]===undefined){ td(); return; }
+      const i=document.createElement('input'); i.type='number'; i.step=st; i.value=e[p]; if(p!=='x'&&p!=='y') i.min=min;
+      i.onchange=()=>{ let v=parseFloat(i.value); if(isNaN(v)) return; if(p!=='x'&&p!=='y') v=Math.max(min,v); e[p]=r6(v); selMock=meta.id; save(); i.blur(); render(); };
+      i.onfocus=()=>{ if(selMock!==meta.id){ selMock=meta.id; buildMockScreen(); } };
+      td(i);
+    });
+    tb.appendChild(tr);
+  }
+}
 function syncSetupInputs(){
   $('cW').value=cfg.W; $('cH').value=cfg.H; $('pW').value=cfg.pageW; $('mode').value=cfg.mode; $('dateSplit').value=cfg.dateSplit; $('dateFormat').value=cfg.dateFormat; $('yearDigits').value=String(cfg.yearDigits); syncDateControls();
   $('fillChar').value=cfg.fillChar; $('font').value=cfg.font; $('bold').checked=!!cfg.bold; $('mockInTest').checked=!!cfg.mockInTest;
@@ -599,6 +766,8 @@ function resizeCheck(newW,newH){
   // scale positions proportionally so fields follow the check layout
   const sx=newW/cfg.W, sy=newH/cfg.H;
   for(const k in cfg.fields){ const f=cfg.fields[k]; f.x=r3(f.x*sx); f.w=r3(f.w*sx); f.y=r3(f.y*sy); }
+  for(const k in cfg.mock.el){ const e=cfg.mock.el[k]; e.x=r3(e.x*sx); e.y=r3(e.y*sy); if(e.w!==undefined) e.w=r3(e.w*sx); if(e.h!==undefined) e.h=r3(e.h*sy); }
+  cfg.mock.dx=r3(cfg.mock.dx*sx); cfg.mock.dy=r3(cfg.mock.dy*sy);
   cfg.W=newW; cfg.H=newH;
 }
 
@@ -641,8 +810,13 @@ function rebuildSetups(){
   ['setupDelete','setupRename'].forEach(id=>$(id).disabled=!activeSetup());
   updateSetupStatus();
 }
+function updateSetupBadge(a){
+  const b=$('setupBadge'); if(!b) return;
+  $('setupBadgeName').textContent = a ? a.name : 'No setup';
+  b.classList.toggle('none',!a); b.title = a ? 'Active saved setup: '+a.name : 'No saved setup is active';
+}
 function updateSetupStatus(){
-  const a=activeSetup(), el=$('setupStatus'); if(!el) return;
+  const a=activeSetup(), el=$('setupStatus'); updateSetupBadge(a); if(!el) return;
   el.textContent = a ? 'Active setup: '+a.name+'. Changes save into it automatically.' : 'No active setup. Save the current settings as a setup to keep them, or pick one above.';
 }
 function flash(t){ setupMsg(t); }
@@ -655,7 +829,7 @@ function unsavedWorking(){
 function applySetup(x){
   if(unsavedWorking() && !confirm('Your current settings are not saved in any setup. Switching to "'+x.name+'" replaces them. Continue? (Cancel, then use "Save current as new setup" to keep them.)')){ rebuildSetups(); return false; }
   store.activeId=x.id; saveSetups();
-  cfg=merge(cloneCfg(x.cfg)); save(); selected=null; syncSetupInputs(); render(); rebuildSetups();
+  cfg=merge(cloneCfg(x.cfg)); save(); selected=null; selMock=null; syncSetupInputs(); render(); rebuildSetups();
   return true;
 }
 $('setupSel').onchange=()=>{ const x=findSetup($('setupSel').value); if(x && applySetup(x)) flash('Loaded setup "'+x.name+'".'); };
@@ -733,6 +907,31 @@ $('font').onchange=()=>{cfg.font=$('font').value;save();render();};
 $('bold').onchange=()=>{cfg.bold=$('bold').checked;save();render();};
 $('mockInTest').onchange=()=>{cfg.mockInTest=$('mockInTest').checked;save();};
 $('bigStep').onchange=()=>{};
+{ const u=loadUi(); if(u.mockStep && [...$('mkStep').options].some(o=>o.value===String(u.mockStep))) $('mkStep').value=String(u.mockStep); else $('mkStep').value='0.03125'; }
+$('mkStep').onchange=()=>{ try{ const u=loadUi(); u.mockStep=mockStep(); localStorage.setItem(UI_KEY,JSON.stringify(u)); }catch(e){} };
+$('mkUp').onclick=()=>nudgeMock('__all',0,-mockStep());
+$('mkDown').onclick=()=>nudgeMock('__all',0,mockStep());
+$('mkLeft').onclick=()=>nudgeMock('__all',-mockStep(),0);
+$('mkRight').onclick=()=>nudgeMock('__all',mockStep(),0);
+$('mkZero').onclick=()=>{ cfg.mock.dx=0; cfg.mock.dy=0; save(); render(); };
+['mkX','mkY'].forEach(id=>{ $(id).onchange=()=>{ const v=parseFloat($(id).value); if(!isNaN(v)){ cfg.mock[id==='mkX'?'dx':'dy']=r6(v); save(); } $(id).blur(); render(); }; });
+$('mockEditMode').onchange=()=>{ mockEdit=$('mockEditMode').checked; if(mockEdit){ selected=null; } render(); };
+$('mockReset').onclick=()=>{ if(confirm('Reset the check picture to its default layout? Your text positions are not changed.')){ cfg.mock=defaultMock(cfg.W,cfg.H); selMock=null; save(); render(); } };
+/* Drag / resize picture elements in the preview (edit mode) */
+$('mock').addEventListener('pointerdown',ev=>{
+  if(!mockEdit) return; const t=ev.target.closest('.mk'); if(!t) return; ev.preventDefault(); if(document.activeElement && document.activeElement!==document.body) document.activeElement.blur();
+  const id=t.dataset.mk, e=cfg.mock.el[id], resize=!!ev.target.closest('.rh');
+  const o={x:e.x,y:e.y,w:e.w,h:e.h}, sx=ev.clientX, sy=ev.clientY, snap=v=>Math.round(v*64)/64; let moved=false;
+  selMock=id; buildMockScreen(); buildMockRows();
+  const mv=m=>{
+    const dx=snap((m.clientX-sx)/PXIN), dy=snap((m.clientY-sy)/PXIN); if(dx||dy) moved=true;
+    if(resize){ if(e.w!==undefined) e.w=r3(Math.max(0.05,o.w+dx)); if(e.h!==undefined) e.h=r3(Math.max(0.05,o.h+dy)); }
+    else { e.x=r3(o.x+dx); e.y=r3(o.y+dy); }
+    buildMockScreen();
+  };
+  const up=()=>{ document.removeEventListener('pointermove',mv); document.removeEventListener('pointerup',up); document.removeEventListener('pointercancel',up); if(moved) save(); render(); };
+  document.addEventListener('pointermove',mv); document.addEventListener('pointerup',up); document.addEventListener('pointercancel',up);
+});
 { const u=loadUi(); if(u.textStep && [...$('ntStep').options].some(o=>o.value===String(u.textStep))) $('ntStep').value=String(u.textStep); else $('ntStep').value='0.03125'; }
 $('ntStep').onchange=()=>{ try{ localStorage.setItem(UI_KEY,JSON.stringify({textStep:textStep()})); }catch(e){} };
 $('ntUp').onclick=()=>nudgeText(0,-textStep());
@@ -769,7 +968,13 @@ $('importFile').onchange=e=>{
   r.readAsText(f); e.target.value='';
 };
 document.addEventListener('keydown',e=>{
-  const tag=(document.activeElement||{}).tagName; if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey) return;
+  const ae=document.activeElement||{}, tag=ae.tagName;
+  if((tag==='INPUT' && !['checkbox','radio','button'].includes(ae.type))||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey) return;
+  if(mockEdit && selMock){
+    const s=mockStep()*(e.shiftKey?4:1); const m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];
+    if(m){ e.preventDefault(); nudgeMock(selMock,m[0],m[1]); } else if(e.key==='Escape'){ selMock=null; render(); }
+    return;
+  }
   if(selected && $('adv').open){
     const s=e.shiftKey?0.125:0.03125; const m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];
     if(m){ e.preventDefault(); nudge(selected,m[0],m[1]); } else if(e.key==='Escape'){ selected=null; render(); }
