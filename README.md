@@ -1,10 +1,10 @@
-# Check Printer
+# <img src="icons/icon-192.png" alt="" width="40" height="40" align="center"> Check Printer
 
 A free, single-file web page for filling out **pre-printed checks** on your own printer. No app to buy, no install, no account.
 
 **Live:** https://nhustak.github.io/check-printer/
 
-**Current version:** `v2026.12.01.3`. The version is shown in the page header (and browser tab). It is date-based, `vYYYY.MM.DD.N`, where `N` counts builds on the same day, so if the header shows a newer date than you remember, the site has been updated. In the code it lives in the `APP_VERSION` constant.
+**Current version:** `v2026.12.02.1`. The version is shown in the page header (and browser tab). It is date-based, `vYYYY.MM.DD.N`, where `N` counts builds on the same day, so if the header shows a newer date than you remember, the site has been updated. In the code it lives in the `APP_VERSION` constant.
 
 ## What it does
 
@@ -36,6 +36,10 @@ Saved settings belong to the address you open it from, so a local copy and the h
 **Using a different printer?** Open **Advanced** (collapsed by default). If everything prints shifted the same direction, fix it with the whole-check offset (type X / Y in inches; +X moves right, +Y moves down), and set the offset to 0 if your printer has no shift. Nudge single fields only if one is off by itself. The page warns you if any text would fall off the print page and be cut off.
 
 In the print dialog, set **Scale to 100%** (not "fit to page"), **Margins to None**, and pick the right paper size / feed tray.
+
+## Icons
+
+The app icon (a teal circle with a printer and a green check) lives in `icons/` as PNGs at 16, 32, 180, 192, 512 and 1024 px. `index.html` references them for the apple-touch-icon (180), the web manifest (`manifest.webmanifest`, 192/512/1024), the header logo (192), and the social preview (`og:image`, 512). The browser-tab favicon (32 and 16 px) is **inlined in `index.html` as a data URI**, and the header logo falls back to it too, so a copy of `index.html` saved on its own still shows the icon and works fully offline. The `icons/` folder and manifest are optional extras for the hosted site.
 
 ## Tests
 
