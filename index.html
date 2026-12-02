@@ -80,6 +80,21 @@
   fieldset.setups .srow label { display:block; font-size:13px; flex:1 1 220px; }
   fieldset.setups .srow select, fieldset.setups .srow input[type=text] { width:100%; padding:5px 6px; font-size:13px; }
   #setupStatus, #setupFlash { font-weight:600; }
+  .nudgebox { margin-bottom:10px; border:1px solid #99c9cf; background:#f0fafa; }
+  .nudgebox .nb-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:8px; font-size:14px; }
+  .nudgebox .nb-body { display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+  .nudgebox .dpad { display:grid; grid-template-columns:repeat(3,40px); grid-template-rows:repeat(3,34px); gap:3px; }
+  .nudgebox .dpad button { padding:0; font-size:18px; line-height:1; background:#fff; border-color:#7fb5bb; }
+  .nudgebox .dpad button:hover { background:#e0f2f3; }
+  .nudgebox .dpad .nt-zero { font-size:12px; color:#4b5563; }
+  .nudgebox .nb-side { width:260px; }
+  .nudgebox .nb-info { flex:1 1 220px; min-width:200px; }
+  .nudgebox label { font-size:12px; font-weight:600; margin:0; display:block; }
+  .nudgebox select, .nudgebox input[type=number] { width:100%; padding:4px 5px; font-size:13px; border:1px solid #c5cbd3; border-radius:6px; }
+  .nudgebox .nb-xy { display:flex; gap:6px; margin-top:6px; align-items:flex-end; }
+  .nudgebox .nb-xy label { flex:1; }
+  .nudgebox .nb-info .small + .small { margin-top:5px; }
+  #ntRead { font-weight:600; font-family:ui-monospace,Consolas,monospace; font-size:12px; color:#1f2937; }
   details#adv > summary { cursor:pointer; font-size:13px; font-weight:600; color:#4b5563; }
   details#adv[open] > summary { margin-bottom:8px; }
 
@@ -135,6 +150,36 @@
   <div class="preview-wrap">
     <div class="panel preview-head no-print" style="margin-bottom:10px">
       <span class="small">Preview (light check mock is screen-only and never prints). Shows where text lands on the check.</span>
+    </div>
+    <div class="panel nudgebox no-print" id="nudgeBox">
+      <div class="nb-head"><b>Nudge all text</b><span class="small">every field moves together, in the preview and when printing</span></div>
+      <div class="nb-body">
+        <div class="dpad" role="group" aria-label="Nudge all text">
+          <span></span><button type="button" id="ntUp" title="Move all text up (Arrow Up)" aria-label="Move all text up">↑</button><span></span>
+          <button type="button" id="ntLeft" title="Move all text left (Arrow Left)" aria-label="Move all text left">←</button>
+          <button type="button" id="ntReset" class="nt-zero" title="Reset the nudge to 0, 0" aria-label="Reset nudge to zero">0</button>
+          <button type="button" id="ntRight" title="Move all text right (Arrow Right)" aria-label="Move all text right">→</button>
+          <span></span><button type="button" id="ntDown" title="Move all text down (Arrow Down)" aria-label="Move all text down">↓</button><span></span>
+        </div>
+        <div class="nb-side">
+          <label>Step
+            <select id="ntStep">
+              <option value="0.015625">1/64 in (0.4 mm)</option>
+              <option value="0.03125">1/32 in (0.8 mm)</option>
+              <option value="0.0625">1/16 in (1.6 mm)</option>
+              <option value="0.125">1/8 in (3.2 mm)</option>
+            </select></label>
+          <div class="nb-xy">
+            <label>X (in) <input type="number" id="ntX" step="0.015625"></label>
+            <label>Y (in) <input type="number" id="ntY" step="0.015625"></label>
+            <button type="button" id="ntReset2" title="Reset the nudge to 0, 0">Reset</button>
+          </div>
+        </div>
+        <div class="nb-info">
+          <div class="small" id="ntRead"></div>
+          <div class="small">+X moves right, +Y moves down. Arrow keys nudge all text too (Shift = 4 steps); they nudge a single field only after you pick it under Advanced. Saved in the active setup.</div>
+        </div>
+      </div>
     </div>
     <div class="preview-stage">
       <div class="sheet" id="sheet">
@@ -218,12 +263,12 @@
       </div>
 
       <div class="row">
-        <b style="font-size:13px">Whole check offset:</b>
+        <b style="font-size:13px">Printer feed offset (print only):</b>
         <span class="nudge" data-field="__global"></span>
         <label class="small">X (in) <input type="number" class="offin" id="gxIn" step="0.03125"></label>
         <label class="small">Y (in) <input type="number" class="offin" id="gyIn" step="0.03125"></label>
         <span class="small" id="globalVals" style="display:none"></span>
-        <span class="small" style="flex-basis:100%">+X moves everything right, +Y moves it down. Use this when the whole print lands off by the same amount.</span>
+        <span class="small" style="flex-basis:100%">+X moves everything right, +Y moves it down. This is a printer calibration that applies only when printing, so it is not shown in the preview. To line text up with the check, use <b>Nudge all text</b> above the preview; that one shows in the preview and prints.</span>
         <label class="small"><input type="checkbox" id="bigStep"> Big step (1/8 in) instead of 1/32 in</label>
       </div>
 
@@ -249,7 +294,7 @@
 'use strict';
 /* ================= Version ================= */
 // Date-based build version: vYYYY.MM.DD.N (bump N for more builds on the same day)
-const APP_VERSION='v2026.12.02.2';
+const APP_VERSION='v2026.12.02.3';
 // If icons/icon-192.png is missing (e.g. only index.html was saved), the header logo falls back to the inlined favicon
 var FAVICON_FALLBACK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAABmJLR0QA/wD/AP+gvaeTAAACOklEQVRIiWOU9bvBQEvARFPTRy0YtYAqgAWZY6zBZq3PwcrMSJIRpzmuXmC7LfNHzO2bxb+/jEcu/jh34xcWC8y12efXiTCSZjjD6pdXt944ysDA8JT5lb+OeJyUfkYQb3zjm9PXfkIUIILI3oidVNOvfHlVeWsvnPvxz08GBgZGRgZHY3a4IMICNlbSjP/w+0fa1U0//v2BcMXZeKIkdTGNIjOS//3/n3tj+6MfnyBcVkam6VrewqycmCrJtKDv4fH97+7DuQ0qDmb80lhVsmAVZWBg+PP/3/Lnl5//+hIjqSfFzosstfft/UmPTsK5QWKa8VIGuMzBaUH/w+MTH55kYGBY9fzqesMIWQ4+iPjD7x/zbm779/8/hKvFI9qp5oLLEAY8QXTx8ysI48WvL9GX1r75/Y2BgeH739+p1zZ9/A1Ngvys7LO1/DiZWcmxIFRcE86+9/193OX1X//8Lr+159qX11CdjIyT1L3kOfnxmM6AJ4j8xTTuffvQ+/AYhHvp80vXswvhyYaBgSFf3txZWBG/6fh8wMDAUKhgkSJjBOcim24nKF8gZ0nQdAIWMDAw1CnZ+4mpownKcfBN0/RmJi7fIyz49fs/FmlGxgnqHnaC8nARDiaWWdp+AqwceAxFNgphwf6zP/9jsYKBjYl5jrafMZ8UxL5uNVcdHjE8pv/7z7DvzA84lxG52WKozmZrgL24/sv47z7LM4G/vCL/8CWb33//Hzr/48ItRHHNONouGrVg1AIGAKecu/cj4Dj3AAAAAElFTkSuQmCC';
 document.getElementById('appVersion').textContent=APP_VERSION;
@@ -337,9 +382,10 @@ function defaultConfig(W=8.5,H=3.0){
     const baseY = f.base*H - (f.baseIsBox ? 0.05 : ABOVE_LINE);
     fields[k]={x:r3(f.x*W), y:r3(baseY), w:r3(f.w*W), pt:f.pt};
   }
-  return {version:CONFIG_VERSION, W, H, mode:'check', dateSplit:'split', dateFormat:'num', yearDigits:2, fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:DEFAULT_GX, gy:DEFAULT_GY, pageW:DEFAULT_PAGE_W, fields};
+  return {version:CONFIG_VERSION, W, H, mode:'check', dateSplit:'split', dateFormat:'num', yearDigits:2, fillChar:'-', font:'"Courier New", Courier, monospace', bold:true, mockInTest:false, gx:DEFAULT_GX, gy:DEFAULT_GY, tx:0, ty:0, pageW:DEFAULT_PAGE_W, fields};
 }
 function r3(v){return Math.round(v*1000)/1000;}
+function r6(v){return Math.round(v*1e6)/1e6;}
 let cfg=load();
 function load(){
   try{ const c=JSON.parse(localStorage.getItem(KEY)); if(c && c.fields){
@@ -438,12 +484,12 @@ function render(){
     const fs=f.pt;
     e.style.fontFamily=cfg.font; e.style.fontWeight=cfg.bold?'700':'400';
     e.style.fontSize=fs+'pt';
-    e.style.left='calc('+IN(f.x)+' + var(--gx))';
+    e.style.left='calc('+IN(f.x)+' + var(--gx) + var(--tx))';
     e.style.width=IN(f.w);
     // place so bottom of box ~ baseline (line-height 1; descenders hang ~0.2em below)
     const hIn=fs/72;
     e.style.height=IN(hIn);
-    e.style.top='calc('+IN(f.y-hIn*0.8)+' + var(--gy))';
+    e.style.top='calc('+IN(f.y-hIn*0.8)+' + var(--gy) + var(--ty))';
     let txt=t[k];
     if(testOn && !txt) txt={date:sampleDate().date,year:sampleDate().year,payee:'Sample Payee',amount:'1,234.56',words:'One Thousand Two Hundred Thirty-Four and 56/100',memo:'Memo'}[k];
     const s=document.createElement('span'); s.className='t'; s.textContent=txt||''; e.appendChild(s);
@@ -458,6 +504,8 @@ function render(){
     let size=fs;
     while(size>6 && s.offsetWidth > e.clientWidth+0.5){ size-=0.5; e.style.fontSize=size+'pt'; }
   }
+  check.style.setProperty('--tx',(cfg.tx||0)+'in'); check.style.setProperty('--ty',(cfg.ty||0)+'in');
+  syncNudgeBox();
   $('globalVals').textContent='X '+fmt(cfg.gx)+' in, Y '+fmt(cfg.gy)+' in';
   if(document.activeElement!==$('gxIn')) $('gxIn').value=cfg.gx;
   if(document.activeElement!==$('gyIn')) $('gyIn').value=cfg.gy;
@@ -494,6 +542,18 @@ function checkClipping(pw,ph,cx){
   } else { w.classList.remove('on'); w.innerHTML=''; }
 }
 function fmt(v){ const s=(Math.round(v*1000)/1000).toFixed(3); return (v>0?'+':'')+s; }
+const MM=v=>(v*25.4).toFixed(1);
+function syncNudgeBox(){
+  const tx=cfg.tx||0, ty=cfg.ty||0;
+  if(document.activeElement!==$('ntX')) $('ntX').value=tx;
+  if(document.activeElement!==$('ntY')) $('ntY').value=ty;
+  const sg=v=>(v>0?'+':'')+String(Math.round(v*10000)/10000);
+  $('ntRead').textContent = (tx||ty) ? 'Text moved: X '+sg(tx)+' in, Y '+sg(ty)+' in ('+MM(tx)+', '+MM(ty)+' mm)' : 'Text not moved (X 0, Y 0)';
+}
+const UI_KEY='hotnotify.checkPrinter.ui.v1';
+function loadUi(){ try{ return JSON.parse(localStorage.getItem(UI_KEY))||{}; }catch(e){ return {}; } }
+function textStep(){ return parseFloat($('ntStep').value)||0.03125; }
+function nudgeText(dx,dy){ cfg.tx=r6((cfg.tx||0)+dx); cfg.ty=r6((cfg.ty||0)+dy); save(); render(); }
 function step(){ return $('bigStep').checked ? 0.125 : 0.03125; }
 function nudge(k,dx,dy){
   if(k==='__global'){ cfg.gx=r3(cfg.gx+dx); cfg.gy=r3(cfg.gy+dy); }
@@ -673,6 +733,14 @@ $('font').onchange=()=>{cfg.font=$('font').value;save();render();};
 $('bold').onchange=()=>{cfg.bold=$('bold').checked;save();render();};
 $('mockInTest').onchange=()=>{cfg.mockInTest=$('mockInTest').checked;save();};
 $('bigStep').onchange=()=>{};
+{ const u=loadUi(); if(u.textStep && [...$('ntStep').options].some(o=>o.value===String(u.textStep))) $('ntStep').value=String(u.textStep); else $('ntStep').value='0.03125'; }
+$('ntStep').onchange=()=>{ try{ localStorage.setItem(UI_KEY,JSON.stringify({textStep:textStep()})); }catch(e){} };
+$('ntUp').onclick=()=>nudgeText(0,-textStep());
+$('ntDown').onclick=()=>nudgeText(0,textStep());
+$('ntLeft').onclick=()=>nudgeText(-textStep(),0);
+$('ntRight').onclick=()=>nudgeText(textStep(),0);
+['ntReset','ntReset2'].forEach(id=>$(id).onclick=()=>{ cfg.tx=0; cfg.ty=0; save(); render(); });
+['ntX','ntY'].forEach(id=>{ $(id).onchange=()=>{ const v=parseFloat($(id).value); if(!isNaN(v)){ cfg[id==='ntX'?'tx':'ty']=r6(v); save(); } $(id).blur(); render(); }; });
 ['gxIn','gyIn'].forEach(id=>{ $(id).onchange=()=>{ const v=parseFloat($(id).value); if(!isNaN(v)){ if(id==='gxIn') cfg.gx=r3(v); else cfg.gy=r3(v); save(); } $(id).blur(); render(); }; });
 nudgeButtons(document.querySelector('.nudge[data-field="__global"]'),'__global');
 $('printBtn').onclick=()=>{
@@ -701,9 +769,14 @@ $('importFile').onchange=e=>{
   r.readAsText(f); e.target.value='';
 };
 document.addEventListener('keydown',e=>{
-  if(!selected || !$('adv').open) return; const tag=(document.activeElement||{}).tagName; if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA') return;
-  const s=e.shiftKey?0.125:0.03125; const m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];
-  if(m){ e.preventDefault(); nudge(selected,m[0],m[1]); } else if(e.key==='Escape'){ selected=null; render(); }
+  const tag=(document.activeElement||{}).tagName; if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey) return;
+  if(selected && $('adv').open){
+    const s=e.shiftKey?0.125:0.03125; const m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];
+    if(m){ e.preventDefault(); nudge(selected,m[0],m[1]); } else if(e.key==='Escape'){ selected=null; render(); }
+    return;
+  }
+  const s=textStep()*(e.shiftKey?4:1); const m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];
+  if(m){ e.preventDefault(); nudgeText(m[0],m[1]); }
 });
 syncSetupInputs(); render();
 </script>
