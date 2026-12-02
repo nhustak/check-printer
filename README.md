@@ -4,13 +4,15 @@ A free, single-file web page for filling out **pre-printed checks** on your own 
 
 **Live:** https://nhustak.github.io/check-printer/
 
-**Current version:** `v2026.12.02.2`. The version is shown in the page header (and browser tab). It is date-based, `vYYYY.MM.DD.N`, where `N` counts builds on the same day, so if the header shows a newer date than you remember, the site has been updated. In the code it lives in the `APP_VERSION` constant.
+**Current version:** `v2026.12.02.3`. The version is shown in the page header (and browser tab). It is date-based, `vYYYY.MM.DD.N`, where `N` counts builds on the same day, so if the header shows a newer date than you remember, the site has been updated. In the code it lives in the `APP_VERSION` constant.
 
 ## What it does
 
 - Fills in today's date automatically (you can change it)
 - Prints the date either with the **year split off** into its own independently positioned field (the default: month/day on the date line, and the year after a pre-printed "20") or as a **single field** holding the whole date. Under **Advanced → Date printing** pick the layout, the month/day format (`11/30` or `Nov 30`), and the year digits (2-digit `26`, for checks with a pre-printed "20", or 4-digit `2026`). In split mode the year gets its own row in the Fields table (nudge / X / Y / width / font); in single mode that row is hidden
 - Saves **named setups** (Advanced → Saved setups) so you can switch between printers or check stocks. Type a name and click **Save current as new setup**; from then on every change you make (moving fields, the whole-check offset, check size, date layout, font…) is saved into that **active setup** automatically. Pick a setup from the list to switch to it; **Rename active** and **Delete** act on the active one. A setup holds the check size, print page and mode, whole-check offset, every field's position/size/font, the date options, font, bold, and line fill. It does **not** include the payee, amount, memo, or date, which are per-check. Setups are stored in your browser, and **Export all setups / Import setups** back them up to a JSON file or move them to another browser (importing adds them next to your existing ones and switches to the first one; name clashes get a "(2)" suffix)
+- **Nudge all text** (the panel above the preview): move every printed field together over the check with the arrow buttons, pick the step (1/64, 1/32, 1/16 or 1/8 in, with mm shown), type an exact X/Y in inches, or reset to 0. The arrow keys do the same when you are not typing in a box (Shift = 4 steps). The preview shows the text moving over the check picture and printing uses exactly the same offset. It is saved in the active setup (and in exported setups). To move just one field, open Advanced and click it (or use its row in the Fields table)
+- The **printer feed offset** under Advanced is a separate, print-only calibration for printers that place everything off by a fixed amount; it is not shown in the preview, so use *Nudge all text* when you are lining text up with the check
 - You enter the **payee**, **amount**, and an optional **memo**
 - Writes the amount out in words, e.g. `One Thousand Two Hundred Thirty-Four and 56/100`, with a fill line after it
 - Prints only the text, positioned to land on the lines of your check stock
@@ -43,11 +45,12 @@ The app icon (a cream bank check with a bold green tick on blue, drawn flat so i
 
 ## Tests
 
-`tests/setups-roundtrip.js` drives the page in Chrome through the real controls (clicking fields and using arrow keys, nudge buttons, the Fields table, offset, check size, date options) and checks that every setting comes back after switching setups, reloading, and exporting then importing into a fresh browser profile:
+`tests/nudge-all-text.js` checks that every field moves together in the preview, in print and test-print output, with each step size, the keyboard, typed values, and that per-field arrow nudging still works. `tests/setups-roundtrip.js` drives the page in Chrome through the real controls (clicking fields and using arrow keys, nudge buttons, the Fields table, offset, check size, date options) and checks that every setting comes back after switching setups, reloading, and exporting then importing into a fresh browser profile:
 
 ```
 npm i --no-save playwright-core
 CHROME=/path/to/chrome node tests/setups-roundtrip.js
+CHROME=/path/to/chrome node tests/nudge-all-text.js
 ```
 
 ## License

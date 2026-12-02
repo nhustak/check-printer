@@ -9,7 +9,7 @@ const CHROME=process.env.CHROME||'/usr/local/bin/google-chrome';
 let failures=0;
 function check(name,ok,detail){ console.log((ok?'PASS ':'FAIL ')+name+(ok||!detail?'':'\n     '+detail)); if(!ok) failures++; }
 
-const SETTINGS=c=>JSON.stringify({W:c.W,H:c.H,pageW:c.pageW,mode:c.mode,gx:c.gx,gy:c.gy,dateSplit:c.dateSplit,dateFormat:c.dateFormat,yearDigits:c.yearDigits,font:c.font,bold:c.bold,fillChar:c.fillChar,fields:c.fields});
+const SETTINGS=c=>JSON.stringify({W:c.W,H:c.H,pageW:c.pageW,mode:c.mode,gx:c.gx,gy:c.gy,tx:c.tx,ty:c.ty,dateSplit:c.dateSplit,dateFormat:c.dateFormat,yearDigits:c.yearDigits,font:c.font,bold:c.bold,fillChar:c.fillChar,fields:c.fields});
 
 async function openPage(browser){
   const ctx=await browser.newContext({viewport:{width:1300,height:1050},acceptDownloads:true});
@@ -25,7 +25,7 @@ const liveSettings=async p=>SETTINGS(JSON.parse(await live(p)));
 /* What the user sees: the Fields table, offset and setup controls */
 const uiState=p=>p.evaluate(()=>{
   const rows={}; document.querySelectorAll('#cfgRows tr').forEach(tr=>{ rows[tr.cells[0].textContent]=[...tr.querySelectorAll('input')].map(i=>+i.value); });
-  return JSON.stringify({rows,gx:+$('gxIn').value,gy:+$('gyIn').value,W:+$('cW').value,H:+$('cH').value,pW:+$('pW').value,dateSplit:$('dateSplit').value,dateFormat:$('dateFormat').value,yearDigits:$('yearDigits').value,font:$('font').value,bold:$('bold').checked,fill:$('fillChar').value,active:$('setupSel').selectedOptions[0].textContent});
+  return JSON.stringify({rows,gx:+$('gxIn').value,gy:+$('gyIn').value,ntX:+$('ntX').value,ntY:+$('ntY').value,W:+$('cW').value,H:+$('cH').value,pW:+$('pW').value,dateSplit:$('dateSplit').value,dateFormat:$('dateFormat').value,yearDigits:$('yearDigits').value,font:$('font').value,bold:$('bold').checked,fill:$('fillChar').value,active:$('setupSel').selectedOptions[0].textContent});
 });
 const rowInput=(p,label,col)=>p.locator('#cfgRows tr').filter({has:p.locator('td',{hasText:new RegExp('^'+label.replace(/[()$]/g,'\\$&')+'$')})}).locator('input').nth(col);
 async function typeInto(p,loc,val){ await loc.click({clickCount:3}); await p.keyboard.type(String(val)); await p.keyboard.press('Enter'); }
@@ -45,6 +45,13 @@ async function storedSetup(p,name){ return p.evaluate(n=>{ const s=JSON.parse(lo
   await p.keyboard.press('Shift+ArrowDown');
   await p.locator('#fields .fld[data-field="amount"]').click();
   await p.keyboard.press('Shift+ArrowLeft'); await p.keyboard.press('ArrowUp');
+  // "Nudge all text": buttons and keyboard, with no field selected
+  await p.keyboard.press('Escape');
+  await p.selectOption('#ntStep','0.0625');
+  for(let i=0;i<3;i++) await p.click('#ntRight');
+  for(let i=0;i<2;i++) await p.click('#ntDown');
+  await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Shift+ArrowUp');
+  { const c=JSON.parse(await live(p)); check('nudge-all text offset is exact (3 right, 2 down, 1 left, 4 up at 1/16 in)',c.tx===0.125 && c.ty===-0.125,'tx='+c.tx+' ty='+c.ty); }
   const dateRow=p.locator('#cfgRows tr').first();
   await dateRow.locator('button',{hasText:'↓'}).click(); await dateRow.locator('button',{hasText:'→'}).click();
   await typeInto(p,rowInput(p,'Memo',0),'1.3125');
@@ -54,6 +61,7 @@ async function storedSetup(p,name){ return p.evaluate(n=>{ const s=JSON.parse(lo
   await typeInto(p,rowInput(p,'Date (year, after "20")',0),'6.75');
   await typeInto(p,p.locator('#gxIn'),'0.875');
   await typeInto(p,p.locator('#gyIn'),'-0.0625');
+  check('whole-text nudge unaffected by later edits',(await p.evaluate(()=>[cfg.tx,cfg.ty])).join()==='0.125,-0.125');
   await p.selectOption('#dateFormat','abbr');
   await p.selectOption('#fillChar','*');
   await p.locator('#bold').click();
@@ -70,6 +78,7 @@ async function storedSetup(p,name){ return p.evaluate(n=>{ const s=JSON.parse(lo
   await typeInto(p,rowInput(p,'Payee',0),'2');
   await typeInto(p,rowInput(p,'Date',3),'10');
   await typeInto(p,p.locator('#gxIn'),'0');
+  await typeInto(p,p.locator('#ntX'),'-0.1875'); await typeInto(p,p.locator('#ntY'),'0.25');
   const B=await liveSettings(p), uiB=await uiState(p);
   check('second setup differs',B!==A);
   check('first setup untouched by edits to the second',SETTINGS(JSON.parse(await storedSetup(p,'Business checks')))===A);
